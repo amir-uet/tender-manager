@@ -1,7 +1,11 @@
 // =====================================================================
 //  lib/dates.ts
 //  Date helpers that always use the company time zone (lib/config.ts).
-//  Uses the browser/Node built-in Intl API, so no extra packages.
+//  Uses the built-in Intl API, so no extra packages.
+//
+//  STEP 2.2 ADDS: conversion between what a person types in a form
+//  ("30 Oct 2026" + "12:00", meaning company time) and the exact moment
+//  stored in the database (UTC). Handles summer/winter time changes.
 // =====================================================================
 
 import { APP_LOCALE, APP_TIMEZONE } from "@/lib/config";
@@ -45,4 +49,55 @@ export function formatDateTime(date: Date | string): string {
     minute: "2-digit",
     hour12: false,
   }).format(new Date(date));
+}
+
+// ---------------------------------------------------------------------
+// Form ⇄ database conversion
+// ---------------------------------------------------------------------
+
+// The wall-clock reading in `timeZone` at a UTC moment, as if it were UTC.
+// The difference to the real moment is the time zone's offset.
+function wallClockAsUtcMs(utcMs: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(new Date(utcMs));
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
+}
+
+// Form → database.
+//   ("2026-10-30", "12:00") in Europe/Berlin → "2026-10-30T11:00:00.000Z"
+// Returns null when no date is given.
+export function zonedInputToUtcIso(
+  date: string,
+  time: string,
+  timeZone: string = APP_TIMEZONE
+): string | null {
+  if (!date) return null;
+  const [y, m, d] = date.split("-").map(Number);
+  const [hh, mm] = (time || "12:00").split(":").map(Number);
+  const wanted = Date.UTC(y, m - 1, d, hh, mm);
+
+  // Guess the offset, then correct once more for summer/winter changes
+  let utc = wanted - (wallClockAsUtcMs(wanted, timeZone) - wanted);
+  utc = wanted - (wallClockAsUtcMs(utc, timeZone) - utc);
+  return new Date(utc).toISOString();
+}
+
+// Database → form.
+//   "2026-10-30T11:00:00Z" in Europe/Berlin → { date: "2026-10-30", time: "12:00" }
+export function utcIsoToZonedInput(
+  iso: string | null,
+  timeZone: string = APP_TIMEZONE
+): { date: string; time: string } {
+  if (!iso) return { date: "", time: "" };
+  const wall = new Date(wallClockAsUtcMs(Date.parse(iso), timeZone)).toISOString(); // "2026-10-30T12:00:00.000Z"
+  return { date: wall.slice(0, 10), time: wall.slice(11, 16) };
 }
