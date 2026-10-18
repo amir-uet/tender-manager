@@ -48,41 +48,73 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* =====================================================================
+   TENDER MANAGER — BRAND COLOURS (light theme)
+   ---------------------------------------------------------------------
+   Every shadcn component reads these variables, so changing a value
+   here restyles the whole app. Hex values for easy editing.
+
+   Palette
+     Ink      #17201D  text
+     Ledger   #15302A  sidebar (deep bottle-green, the one bold element)
+     Mint     #7FD1B4  active-page marker in the sidebar
+     Pine     #1C5D4E  buttons, links, focus rings, avatar
+     Paper    #EEF2F0  page background tint (cool grey-green)
+     Line     #DCE3E0  borders
+
+   Rule: red and amber are reserved for urgency (overdue / due soon).
+   Nothing decorative uses them, so they always mean "look here".
+   ===================================================================== */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --radius: 0.5rem;
+
+  /* Surfaces and text */
+  --background: #ffffff;
+  --foreground: #17201d;
+  --card: #ffffff;
+  --card-foreground: #17201d;
+  --popover: #ffffff;
+  --popover-foreground: #17201d;
+
+  /* Main action colour: buttons, links, avatar, focus */
+  --primary: #1c5d4e;
+  --primary-foreground: #f3faf7;
+
+  /* Quiet fills */
+  --secondary: #e8efec;
+  --secondary-foreground: #17201d;
+  --muted: #eef2f0;
+  --muted-foreground: #5a6964;
+  --accent: #e5eeea;
+  --accent-foreground: #17201d;
+
+  /* Errors and "overdue" */
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+
+  /* Lines and form fields */
+  --border: #dce3e0;
+  --input: #cdd6d2;
+  --ring: #1c5d4e;
+
+  /* Chart colours (tuned properly in Milestone 6) */
+  --chart-1: #1c5d4e;
+  --chart-2: #4f9a83;
+  --chart-3: #8cc5b2;
+  --chart-4: #5a6964;
+  --chart-5: #b8c4bf;
+
+  /* Sidebar (desktop) */
+  --sidebar: #15302a;
+  --sidebar-foreground: #dce7e2;
+  --sidebar-primary: #7fd1b4;
+  --sidebar-primary-foreground: #0f2620;
+  --sidebar-accent: #214239;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #234339;
+  --sidebar-ring: #7fd1b4;
 }
 
+/* Dark theme: unchanged shadcn defaults for now (no dark-mode switch yet) */
 .dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
