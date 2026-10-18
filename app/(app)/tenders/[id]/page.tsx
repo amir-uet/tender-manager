@@ -1,7 +1,7 @@
 // =====================================================================
 //  app/(app)/tenders/[id]/page.tsx      URL: /tenders/<id>?tab=...
 //  One tender: header, key facts, and tabs.
-//    Overview   description + all details             (now)
+//    Overview   description, details, team             (team: Step 2.5)
 //    Tasks      Milestone 3
 //    Documents  Milestone 4
 //    Activity   status history (Step 2.4); full activity in Milestone 5
@@ -24,6 +24,7 @@ import { Deadline } from "@/components/tenders/deadline";
 import { isTenderTab, TenderTabs, type TenderTab } from "@/components/tenders/tender-tabs";
 import { ChangeStatusDialog } from "@/components/tenders/change-status-dialog";
 import { StatusHistory, type StatusHistoryEntry } from "@/components/tenders/status-history";
+import { TenderTeam } from "@/components/tenders/tender-team";
 import { APP_TIMEZONE } from "@/lib/config";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatMoney, lostReasonLabel, type TenderStatus } from "@/lib/tenders";
@@ -84,7 +85,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function TenderDetailPage({ params, searchParams }: Props) {
-  await requireProfile();
+  const me = await requireProfile();
   const { id } = await params;
   const { tab: rawTab } = await searchParams;
   const tab: TenderTab = isTenderTab(rawTab) ? rawTab : "overview";
@@ -93,7 +94,8 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
   if (!tender) notFound();
 
   const supabase = await createClient();
-  const [{ data: canEdit }, { data: proposals }, { data: history }] = await Promise.all([
+  const onOverview = tab === "overview";
+  const [{ data: canEdit }, { data: proposals }, { data: history }, { data: teamRows }, { data: people }] = await Promise.all([
     // Same rule as the database's RLS policy for updates
     supabase.rpc("can_edit_tender", { p_tender_id: tender.id }),
     // Is there a proposal document? ("Submitted" needs one)
@@ -107,7 +109,38 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
           .order("changed_at", { ascending: false })
           .order("id", { ascending: false })
       : Promise.resolve({ data: null }),
+    // Team members (Overview tab). Two links to profiles exist on this
+    // table (user_id and added_by), so we name the one we mean.
+    onOverview
+      ? supabase
+          .from("tender_members")
+          .select("user_id, added_at, person:profiles!tender_members_user_id_fkey(id, full_name, email)")
+          .eq("tender_id", tender.id)
+          .order("added_at")
+      : Promise.resolve({ data: null }),
+    // People who could join the team (active, not viewers)
+    onOverview
+      ? supabase
+          .from("profiles")
+          .select("id, full_name, email")
+          .eq("is_active", true)
+          .in("role", ["admin", "manager", "member"])
+          .is("anonymised_at", null)
+          .order("full_name")
+      : Promise.resolve({ data: null }),
   ]);
+
+  // ---- Team: owner, current members, and who can still be added ----
+  type PersonRow = { id: string; full_name: string; email: string };
+  const toPerson = (p: PersonRow) => ({ id: p.id, name: p.full_name || p.email, email: p.email });
+  const teamMembers = ((teamRows ?? []) as unknown as { person: PersonRow | null }[])
+    .map((r) => r.person)
+    .filter((p): p is PersonRow => !!p && p.id !== tender.owner?.id)
+    .map(toPerson);
+  const onTeam = new Set([tender.owner?.id, ...teamMembers.map((m) => m.id)]);
+  const candidates = ((people ?? []) as PersonRow[]).filter((p) => !onTeam.has(p.id)).map(toPerson);
+  // Owner, managers and admins can change the team
+  const canManageTeam = me.role === "admin" || me.role === "manager" || tender.owner?.id === me.id;
 
   // Today in the company time zone, "YYYY-MM-DD" (default result date)
   const today = new Intl.DateTimeFormat("en-CA", {
@@ -191,22 +224,33 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
             )}
           </section>
 
-          <aside aria-labelledby="details-heading" className="rounded-lg border bg-background p-5">
-            <h2 id="details-heading" className="mb-3 text-base font-semibold">Details</h2>
-            <dl className="space-y-3 text-sm">
-              <Row label="Reference"><span className="tabular-nums">{tender.reference_no}</span></Row>
-              <Row label="Client">{tender.client_name}</Row>
-              <Row label="Category">{tender.category ?? <Muted>None</Muted>}</Row>
-              <Row label="Deadline">
-                {tender.submission_deadline ? formatDateTime(tender.submission_deadline) : <Muted>None</Muted>}
-              </Row>
-              <Row label="Created">
-                {formatDate(tender.created_at)}
-                {personName(tender.creator) && <span className="text-muted-foreground"> by {personName(tender.creator)}</span>}
-              </Row>
-              <Row label="Last updated">{formatDateTime(tender.updated_at)}</Row>
-            </dl>
-          </aside>
+          {/* Right column: details + team */}
+          <div className="space-y-6">
+            <aside aria-labelledby="details-heading" className="rounded-lg border bg-background p-5">
+              <h2 id="details-heading" className="mb-3 text-base font-semibold">Details</h2>
+              <dl className="space-y-3 text-sm">
+                <Row label="Reference"><span className="tabular-nums">{tender.reference_no}</span></Row>
+                <Row label="Client">{tender.client_name}</Row>
+                <Row label="Category">{tender.category ?? <Muted>None</Muted>}</Row>
+                <Row label="Deadline">
+                  {tender.submission_deadline ? formatDateTime(tender.submission_deadline) : <Muted>None</Muted>}
+                </Row>
+                <Row label="Created">
+                  {formatDate(tender.created_at)}
+                  {personName(tender.creator) && <span className="text-muted-foreground"> by {personName(tender.creator)}</span>}
+                </Row>
+                <Row label="Last updated">{formatDateTime(tender.updated_at)}</Row>
+              </dl>
+            </aside>
+
+            <TenderTeam
+              tenderId={tender.id}
+              owner={tender.owner ? toPerson(tender.owner) : null}
+              members={teamMembers}
+              candidates={candidates}
+              canManage={canManageTeam}
+            />
+          </div>
         </div>
       )}
 
