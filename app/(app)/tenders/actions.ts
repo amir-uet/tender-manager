@@ -1,8 +1,9 @@
 // =====================================================================
 //  app/(app)/tenders/actions.ts
 //  Server Actions for tenders.
-//    - createTender   (Step 2.2)
-//    - updateTender   (Step 2.3, new)
+//    - createTender         (Step 2.2)
+//    - updateTender         (Step 2.3)
+//    - changeTenderStatus   (Step 2.4, new)
 //
 //  Who may create: admin, manager, member (not viewer).
 //  Who may edit:   admins and managers → any tender;
@@ -26,6 +27,7 @@ import {
   type TenderActionResult,
   type TenderInput,
 } from "@/lib/tender-input";
+import { LOST_REASONS, OUTCOME_STATUSES, STATUS_ORDER, type TenderStatus } from "@/lib/tenders";
 
 // Shared: the tender columns that come straight from the form
 function formToColumns(v: z.output<typeof TenderInputSchema>) {
@@ -125,4 +127,73 @@ export async function updateTender(id: string, input: TenderInput): Promise<Tend
   revalidatePath("/tenders");
   revalidatePath(`/tenders/${id}`);
   return { ok: true, id, message: "Changes saved." };
+}
+
+// ---------------------------------------------------------------------
+// Change status (Step 2.4)
+//
+// Goes through the database function change_tender_status(), which
+// enforces the workflow rules in ONE place:
+//   - only people who may edit the tender can change its status
+//   - a note is required (it's saved in the status history)
+//   - "Submitted" needs at least one document of type "proposal"
+//   - "Won" / "Lost" need an outcome date
+// The history row is written automatically by a database trigger.
+// ---------------------------------------------------------------------
+const StatusChangeSchema = z
+  .object({
+    tenderId: z.uuid(),
+    status: z.enum(STATUS_ORDER as [TenderStatus, ...TenderStatus[]]),
+    note: z.string().trim().min(3, "Add a short note (at least 3 characters).").max(1000, "Keep the note under 1,000 characters."),
+    outcomeDate: z.string().refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}$/.test(v), "Enter a valid date."),
+    outcomeReason: z.string().refine((v) => v === "" || v in LOST_REASONS, "Choose a reason from the list."),
+  })
+  .refine((v) => !OUTCOME_STATUSES.includes(v.status) || v.outcomeDate !== "", {
+    message: "Enter the date the result was announced.",
+    path: ["outcomeDate"],
+  });
+
+export type StatusChangeInput = z.input<typeof StatusChangeSchema>;
+export type StatusChangeResult =
+  | { ok: true; message: string }
+  | { ok: false; error: string };
+
+// Messages raised by the database function that are fine to show as-is
+const RULE_MESSAGES = [
+  "Upload a proposal document before marking the tender as Submitted",
+  "A note is required when changing status",
+  "An outcome date is required for Won / Lost",
+];
+
+export async function changeTenderStatus(input: StatusChangeInput): Promise<StatusChangeResult> {
+  await requireRole(["admin", "manager", "member"]);
+
+  const parsed = StatusChangeSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form and try again." };
+  }
+  const v = parsed.data;
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("change_tender_status", {
+    p_tender_id: v.tenderId,
+    p_new_status: v.status,
+    p_note: v.note,
+    p_outcome_date: OUTCOME_STATUSES.includes(v.status) ? v.outcomeDate : null,
+    p_outcome_reason: v.status === "lost" && v.outcomeReason ? v.outcomeReason : null,
+  });
+
+  if (error) {
+    if (error.code === "42501") {
+      return { ok: false, error: "You can't change the status of this tender." };
+    }
+    const rule = RULE_MESSAGES.find((m) => error.message?.includes(m));
+    if (rule) return { ok: false, error: `${rule}.` };
+    console.error("changeTenderStatus failed:", error.code, error.message);
+    return { ok: false, error: "The status wasn't changed. Try again." };
+  }
+
+  revalidatePath("/tenders");
+  revalidatePath(`/tenders/${v.tenderId}`);
+  return { ok: true, message: "Status updated." };
 }

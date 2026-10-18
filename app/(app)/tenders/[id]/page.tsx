@@ -4,10 +4,11 @@
 //    Overview   description + all details             (now)
 //    Tasks      Milestone 3
 //    Documents  Milestone 4
-//    Activity   Milestone 5 (status history arrives in Step 2.4)
+//    Activity   status history (Step 2.4); full activity in Milestone 5
 //
-//  "Edit" only shows for people allowed to edit THIS tender, decided by
-//  the database function can_edit_tender() — the same rule RLS uses.
+//  "Edit" and "Change status" only show for people allowed to edit THIS
+//  tender, decided by the database function can_edit_tender() — the
+//  same rule RLS uses.
 // =====================================================================
 
 import type { Metadata } from "next";
@@ -21,8 +22,11 @@ import { buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/components/tenders/status-badge";
 import { Deadline } from "@/components/tenders/deadline";
 import { isTenderTab, TenderTabs, type TenderTab } from "@/components/tenders/tender-tabs";
+import { ChangeStatusDialog } from "@/components/tenders/change-status-dialog";
+import { StatusHistory, type StatusHistoryEntry } from "@/components/tenders/status-history";
+import { APP_TIMEZONE } from "@/lib/config";
 import { formatDate, formatDateTime } from "@/lib/dates";
-import { formatMoney, type TenderStatus } from "@/lib/tenders";
+import { formatMoney, lostReasonLabel, type TenderStatus } from "@/lib/tenders";
 import { PRIORITY_LABELS, type Priority } from "@/lib/tender-input";
 
 type Person = { id: string; full_name: string; email: string } | null;
@@ -88,9 +92,27 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
   const tender = await getTender(id);
   if (!tender) notFound();
 
-  // Same rule as the database's RLS policy for updates
   const supabase = await createClient();
-  const { data: canEdit } = await supabase.rpc("can_edit_tender", { p_tender_id: tender.id });
+  const [{ data: canEdit }, { data: proposals }, { data: history }] = await Promise.all([
+    // Same rule as the database's RLS policy for updates
+    supabase.rpc("can_edit_tender", { p_tender_id: tender.id }),
+    // Is there a proposal document? ("Submitted" needs one)
+    supabase.from("documents").select("id").eq("tender_id", tender.id).eq("category", "proposal").limit(1),
+    // Status history, only when the Activity tab is open
+    tab === "activity"
+      ? supabase
+          .from("tender_status_history")
+          .select("id, from_status, to_status, note, changed_at, changed_by:profiles!tender_status_history_changed_by_fkey(full_name, email)")
+          .eq("tender_id", tender.id)
+          .order("changed_at", { ascending: false })
+          .order("id", { ascending: false })
+      : Promise.resolve({ data: null }),
+  ]);
+
+  // Today in the company time zone, "YYYY-MM-DD" (default result date)
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: APP_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
 
   const personName = (p: Person) => (p ? p.full_name || p.email : null);
 
@@ -112,10 +134,18 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
           </div>
         </div>
         {canEdit && (
-          <Link href={`/tenders/${tender.id}/edit`} className={buttonVariants({ variant: "outline", className: "shrink-0" })}>
-            <Pencil className="size-4" aria-hidden />
-            Edit
-          </Link>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <ChangeStatusDialog
+              tenderId={tender.id}
+              currentStatus={tender.status}
+              hasProposal={(proposals ?? []).length > 0}
+              today={today}
+            />
+            <Link href={`/tenders/${tender.id}/edit`} className={buttonVariants({ variant: "outline" })}>
+              <Pencil className="size-4" aria-hidden />
+              Edit
+            </Link>
+          </div>
         )}
       </div>
 
@@ -154,7 +184,7 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
                 <dl className="space-y-2 text-sm">
                   <Row label="Result">{tender.status === "won" ? "Won" : "Lost"}</Row>
                   {tender.outcome_date && <Row label="Decided on">{formatDate(tender.outcome_date)}</Row>}
-                  {tender.outcome_reason && <Row label="Reason">{tender.outcome_reason}</Row>}
+                  {tender.outcome_reason && <Row label="Reason">{lostReasonLabel(tender.outcome_reason)}</Row>}
                   {tender.outcome_note && <Row label="Note"><span className="whitespace-pre-wrap">{tender.outcome_note}</span></Row>}
                 </dl>
               </div>
@@ -182,7 +212,15 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
 
       {tab === "tasks" && <ComingSoon text="Tasks and deadlines for this tender arrive in Milestone 3." />}
       {tab === "documents" && <ComingSoon text="Document uploads with version history arrive in Milestone 4." />}
-      {tab === "activity" && <ComingSoon text="The full activity history arrives in Milestone 5. Status changes are recorded from Step 2.4." />}
+      {tab === "activity" && (
+        <section aria-labelledby="history-heading" className="max-w-2xl">
+          <h2 id="history-heading" className="mb-4 text-base font-semibold">Status history</h2>
+          <StatusHistory entries={(history ?? []) as unknown as StatusHistoryEntry[]} />
+          <p className="mt-8 text-xs text-muted-foreground">
+            Changes to tasks, documents and comments will also appear here from Milestone 5.
+          </p>
+        </section>
+      )}
     </>
   );
 }

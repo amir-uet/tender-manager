@@ -3,6 +3,8 @@
 //  Everything the app needs to know about tender statuses, list views
 //  and money formatting. Shared by server and client code.
 //
+//  STEP 2.4 ADDS: status hints, lost reasons.
+//
 //  The status values must match the  tender_status  enum in the
 //  database (0001_initial_schema.sql).
 // =====================================================================
@@ -55,6 +57,44 @@ export const OPEN_STATUSES: TenderStatus[] = [
 
 export function isOpenStatus(status: TenderStatus): boolean {
   return OPEN_STATUSES.includes(status);
+}
+
+// ---------------------------------------------------------------------
+// Status changes (Step 2.4)
+// ---------------------------------------------------------------------
+
+// Shown under each option in the "Change status" dialog
+export const STATUS_HINTS: Record<TenderStatus, string> = {
+  identified: "Spotted, not yet assessed.",
+  qualifying: "Deciding whether to bid (go / no-go).",
+  in_progress: "Preparing the bid.",
+  under_review: "Bid ready, internal review before sending.",
+  submitted: "Sent to the client. Needs a proposal document.",
+  won: "Contract awarded to us.",
+  lost: "Awarded to someone else.",
+  cancelled: "The client cancelled the tender.",
+  no_bid: "We decided not to bid.",
+};
+
+// Outcome needs a date for these
+export const OUTCOME_STATUSES: TenderStatus[] = ["won", "lost"];
+
+// Why a tender was lost (dropdown). Stored as the key; shown as the label.
+// Used later by the dashboard to show the most common reasons.
+export const LOST_REASONS = {
+  price: "Price too high",
+  technical: "Technical score",
+  experience: "Experience or references",
+  timing: "Delivery time",
+  incumbent: "Incumbent kept the contract",
+  scope: "Scope did not fit",
+  other: "Other",
+} as const;
+export type LostReason = keyof typeof LOST_REASONS;
+
+export function lostReasonLabel(reason: string | null): string | null {
+  if (!reason) return null;
+  return (LOST_REASONS as Record<string, string>)[reason] ?? reason;
 }
 
 // ---------------------------------------------------------------------
