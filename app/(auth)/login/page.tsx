@@ -5,8 +5,12 @@
 //
 //  ?error=inactive is set by /auth/signout when a deactivated user is
 //  signed out, so they understand why they are back here.
+//
+//  STEP 5 CHANGE: "Forgot your password?" link under the form.
 // =====================================================================
 
+import type { Metadata } from "next";
+import Link from "next/link";
 import {
   Card,
   CardContent,
@@ -15,6 +19,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { LoginForm } from "./login-form";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 // Known error codes → message shown above the form
 const ERROR_MESSAGES: Record<string, string> = {
@@ -45,7 +51,15 @@ export default async function LoginPage({ searchParams }: Props) {
             {errorMessage}
           </p>
         )}
+
         <LoginForm next={next} />
+
+        <Link
+          href="/reset-password"
+          className="block text-center text-sm text-muted-foreground hover:text-foreground"
+        >
+          Forgot your password?
+        </Link>
       </CardContent>
     </Card>
   );
