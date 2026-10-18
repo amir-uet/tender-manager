@@ -1,17 +1,20 @@
 // =====================================================================
 //  components/layout/user-menu.tsx
 //  Avatar button in the top-right corner. Opens a small menu showing
-//  who is signed in, their role, and a Sign out action.
-//  (Profile link is added in Step 5.)
+//  who is signed in, their role, a Profile link and Sign out.
 //
 //  Uses the shadcn DropdownMenu, which is built on Base UI's Menu.
 //  Base UI rule: a DropdownMenuLabel must sit inside a DropdownMenuGroup,
 //  otherwise it throws "MenuGroupContext is missing".
+//
+//  STEP 6 CHANGE: added "Profile" (navigates with the router, which is
+//  the reliable way to go to a page from a Base UI menu item).
 // =====================================================================
 "use client";
 
 import { useTransition } from "react";
-import { ChevronDown, LogOut } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ChevronDown, LogOut, UserRound } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,6 +34,7 @@ type Props = {
 };
 
 export function UserMenu({ fullName, email, role }: Props) {
+  const router = useRouter();
   // isPending is true while the sign-out request is running
   const [isPending, startTransition] = useTransition();
   const displayName = fullName || email;
@@ -62,6 +66,11 @@ export function UserMenu({ fullName, email, role }: Props) {
         </DropdownMenuGroup>
 
         <DropdownMenuSeparator />
+
+        <DropdownMenuItem onClick={() => router.push("/profile")}>
+          <UserRound className="size-4" aria-hidden />
+          Profile
+        </DropdownMenuItem>
 
         <DropdownMenuItem
           disabled={isPending}
