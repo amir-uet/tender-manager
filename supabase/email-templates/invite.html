@@ -1,0 +1,25 @@
+<!--
+  Supabase → Authentication → Emails → Templates → "Invite user"
+  Subject:  You're invited to Tender Manager
+  Paste everything below this comment into the "Message body" (Source).
+
+  The link goes to OUR /auth/confirm page (not Supabase's default link),
+  which is the secure server-side flow and survives mail scanners.
+  {{ .SiteURL }} = Authentication → URL Configuration → Site URL
+-->
+<div style="font-family: Arial, Helvetica, sans-serif; max-width: 480px; margin: 0 auto; color: #17201d;">
+  <h2 style="font-size: 20px; margin: 0 0 16px;">You're invited to Tender Manager</h2>
+  <p style="font-size: 15px; line-height: 1.5; margin: 0 0 16px;">
+    You've been added to your team's tender workspace. Accept the invitation to choose your password and sign in.
+  </p>
+  <p style="margin: 24px 0;">
+    <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/set-password"
+       style="background: #1c5d4e; color: #ffffff; padding: 12px 20px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-block;">
+      Accept invitation
+    </a>
+  </p>
+  <p style="font-size: 13px; line-height: 1.5; color: #5a6964; margin: 0;">
+    The link works once. If it has expired, ask your admin to resend the invite.
+    If you weren't expecting this email, you can ignore it.
+  </p>
+</div>

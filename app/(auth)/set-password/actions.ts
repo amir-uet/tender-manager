@@ -1,0 +1,59 @@
+// =====================================================================
+//  app/(auth)/set-password/actions.ts
+//  Saves the password chosen on /set-password, then opens the app.
+//  The person is already signed in at this point (the confirm page
+//  created their session), so Supabase knows whose password to set.
+// =====================================================================
+"use server";
+
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { createClient } from "@/lib/supabase/server";
+
+export type SetPasswordState = { error?: string };
+
+const PasswordSchema = z
+  .object({
+    password: z
+      .string()
+      .min(8, "Use at least 8 characters.")
+      .max(72, "Use 72 characters or fewer."), // Supabase's upper limit
+    confirm: z.string(),
+  })
+  .refine((v) => v.password === v.confirm, {
+    message: "The two passwords don't match.",
+    path: ["confirm"],
+  });
+
+export async function setPassword(
+  _prev: SetPasswordState,
+  formData: FormData
+): Promise<SetPasswordState> {
+  const parsed = PasswordSchema.safeParse({
+    password: formData.get("password"),
+    confirm: formData.get("confirm"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Check the password and try again." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+
+  if (error) {
+    switch (error.code) {
+      case "same_password":
+        return { error: "Choose a password different from your current one." };
+      case "weak_password":
+        return { error: "That password is too easy to guess. Try a longer one." };
+      case "session_not_found":
+      case "session_expired":
+        return { error: "Your link has expired. Open the email link again." };
+      default:
+        console.error("setPassword failed:", error.code, error.message);
+        return { error: "The password wasn't saved. Try again." };
+    }
+  }
+
+  redirect("/dashboard");
+}

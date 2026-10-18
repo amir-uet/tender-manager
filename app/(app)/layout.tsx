@@ -8,12 +8,17 @@
 //
 //  requireProfile() runs on every page load: a user who was deactivated
 //  is signed out on their very next click.
+//
+//  STEP 3 CHANGE: added <Toaster />, the pop-up messages such as
+//  "Sara is now Manager." Any client component can now call
+//  toast.success("...") or toast.error("...") from "sonner".
 // =====================================================================
 
 import { requireProfile } from "@/lib/auth";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { AppHeader } from "@/components/layout/app-header";
 import { MobileNav } from "@/components/layout/mobile-nav";
+import { Toaster } from "@/components/ui/sonner";
 
 export default async function AppLayout({
   children,
@@ -38,6 +43,9 @@ export default async function AppLayout({
       </div>
 
       <MobileNav role={profile.role} />
+
+      {/* Top-centre so toasts never sit under the phone bottom bar */}
+      <Toaster position="top-center" />
     </div>
   );
 }
