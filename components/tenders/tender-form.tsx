@@ -1,7 +1,8 @@
 // =====================================================================
 //  components/tenders/tender-form.tsx
-//  The tender form. Step 2.2 uses it to CREATE a tender; Step 2.3 will
-//  reuse it to EDIT one.
+//  The tender form, used for both:
+//    mode="create"  → /tenders/new          (Step 2.2)
+//    mode="edit"    → /tenders/<id>/edit    (Step 2.3)
 //
 //  - Text fields are read from the form when it's submitted
 //  - Dropdowns (priority, currency, owner) live in React state
@@ -26,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { createTender } from "@/app/(app)/tenders/actions";
+import { createTender, updateTender } from "@/app/(app)/tenders/actions";
 import { APP_TIMEZONE } from "@/lib/config";
 import {
   PRIORITY_LABELS,
@@ -38,6 +39,9 @@ import {
 type FieldErrors = Extract<TenderActionResult, { ok: false }>["fieldErrors"];
 
 export type TenderFormProps = {
+  mode: "create" | "edit";
+  tenderId?: string;   // required when mode = "edit"
+  cancelHref: string;  // where "Cancel" goes
   // Starting values (suggested reference, default currency, ...)
   initial: {
     referenceNo: string;
@@ -50,7 +54,7 @@ export type TenderFormProps = {
     currency: string;
     deadlineDate?: string;
     deadlineTime?: string;
-    ownerId: string;
+    ownerId: string | null; // null = unassigned
   };
   currencies: string[];
   owners: { id: string; name: string }[]; // who can own a tender
@@ -60,12 +64,12 @@ export type TenderFormProps = {
 };
 
 export function TenderForm(props: TenderFormProps) {
-  const { initial, currencies, owners, canChooseOwner, clientSuggestions, categorySuggestions } = props;
+  const { mode, tenderId, cancelHref, initial, currencies, owners, canChooseOwner, clientSuggestions, categorySuggestions } = props;
   const router = useRouter();
 
   const [priority, setPriority] = useState<Priority>(initial.priority);
   const [currency, setCurrency] = useState(initial.currency);
-  const [ownerId, setOwnerId] = useState(initial.ownerId);
+  const [ownerId, setOwnerId] = useState<string | null>(initial.ownerId);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -96,7 +100,8 @@ export function TenderForm(props: TenderFormProps) {
     setErrors({});
     setFormError(null);
     startTransition(async () => {
-      const result = await createTender(input);
+      const result =
+        mode === "edit" && tenderId ? await updateTender(tenderId, input) : await createTender(input);
       if (result.ok) {
         toast.success(result.message);
         router.push(`/tenders/${result.id}`);
@@ -195,14 +200,18 @@ export function TenderForm(props: TenderFormProps) {
             <Label id="owner-label">Owner</Label>
             <Select items={ownerItems} value={ownerId} onValueChange={(v) => typeof v === "string" && setOwnerId(v)} disabled={!canChooseOwner}>
               <SelectTrigger aria-labelledby="owner-label" className="w-full">
-                <SelectValue />
+                <SelectValue placeholder="Unassigned" />
               </SelectTrigger>
               <SelectContent>
                 {owners.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}
               </SelectContent>
             </Select>
             {!canChooseOwner && (
-              <p className="text-xs text-muted-foreground">You own the tenders you create. A manager can reassign it later.</p>
+              <p className="text-xs text-muted-foreground">
+                {mode === "create"
+                  ? "You own the tenders you create. A manager can reassign it later."
+                  : "Only a manager or admin can change the owner."}
+              </p>
             )}
           </div>
         </div>
@@ -216,9 +225,11 @@ export function TenderForm(props: TenderFormProps) {
       )}
       <div className="flex flex-wrap gap-3">
         <Button type="submit" disabled={isPending}>
-          {isPending ? "Creating..." : "Create tender"}
+          {mode === "create"
+            ? isPending ? "Creating..." : "Create tender"
+            : isPending ? "Saving..." : "Save changes"}
         </Button>
-        <Link href="/tenders" className={buttonVariants({ variant: "outline" })}>
+        <Link href={cancelHref} className={buttonVariants({ variant: "outline" })}>
           Cancel
         </Link>
       </div>
