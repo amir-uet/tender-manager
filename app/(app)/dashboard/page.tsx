@@ -1,29 +1,183 @@
 // =====================================================================
-//  app/(app)/dashboard/page.tsx
-//  Placeholder dashboard inside the new app frame. The KPI cards and
-//  charts replace this in Milestone 6.
+//  app/(app)/dashboard/page.tsx         URL: /dashboard        Step 6.1
+//  How the bids are going, at a glance:
 //
-//  Sign out has moved to the user menu (top right), so this page no
-//  longer needs its own button.
+//    [Period ▾] [Owner ▾]
+//    Open · Submitted · Won · Lost · Win rate · Pipeline value
+//    Upcoming deadlines (14 days)          My open tasks
+//    Latest changes
+//
+//  The numbers are explained in lib/dashboard.ts. Every tile links to
+//  the matching tender list. Charts are added in Step 6.2.
 // =====================================================================
 
-import { getCurrentProfile } from "@/lib/auth";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { requireProfile } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/layout/page-header";
+import { StatTile } from "@/components/dashboard/stat-tile";
+import { DashboardFilters } from "@/components/dashboard/dashboard-filters";
+import { DeadlineList } from "@/components/dashboard/deadline-list";
+import { MyTasksWidget } from "@/components/dashboard/my-tasks-widget";
+import { ActivityFeed } from "@/components/activity/activity-feed";
+import { loadDashboard } from "@/lib/dashboard-data";
+import {
+  computeKpis,
+  DEFAULT_PERIOD,
+  formatCompactMoney,
+  formatPercent,
+  isPeriod,
+  periodRange,
+  upcomingDeadlines,
+} from "@/lib/dashboard";
+import { dayKey } from "@/lib/activity";
 
-export default async function DashboardPage() {
-  // Same request as the layout → served from cache, no extra DB call
-  const profile = await getCurrentProfile();
-  const firstName = profile?.full_name.split(" ")[0] || "there";
+export const metadata: Metadata = { title: "Dashboard" };
+
+type Props = { searchParams: Promise<{ period?: string; owner?: string }> };
+
+export default async function DashboardPage({ searchParams }: Props) {
+  const me = await requireProfile();
+  const params = await searchParams;
+  const period = isPeriod(params.period) ? params.period : DEFAULT_PERIOD;
+  const owner = typeof params.owner === "string" && params.owner.length <= 40 ? params.owner : "all";
+
+  const supabase = await createClient();
+  const data = await loadDashboard(supabase, me.id, owner);
+
+  // Company "today" and the chosen period
+  const now = new Date();
+  const today = dayKey(now);
+  const range = periodRange(period, today);
+  const k = computeKpis(data.tenders, { from: range.from, now, mainCurrency: data.mainCurrency });
+  const deadlines = upcomingDeadlines(data.tenders, now, 14).slice(0, 8);
+
+  // Money: main currency big, other currencies small underneath
+  const [mainPipeline, ...otherPipeline] = k.pipeline;
+  const wonMoney = k.wonValue.map((m) => formatCompactMoney(m.value, m.currency)).join(" + ");
+
+  const firstName = me.full_name.split(" ")[0] || "there";
+  const canSeeAllActivity = me.role === "admin" || me.role === "manager";
 
   return (
     <>
       <PageHeader
         title={`Welcome, ${firstName}`}
-        description="Open, submitted, won and lost tenders will be summarised here."
+        description="How the bids are going, at a glance."
+        actions={<DashboardFilters period={period} owner={owner} owners={data.owners} meId={me.id} />}
       />
-      <div className="rounded-lg border border-dashed bg-background p-10 text-center text-sm text-muted-foreground">
-        Dashboard charts arrive in Milestone 6.
+
+      {/* ---------- Numbers ---------- */}
+      <section aria-label="Key numbers" className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <StatTile
+          label="Open"
+          value={String(k.open)}
+          context={k.openDueSoon > 0 ? `${k.openDueSoon} due soon or overdue` : "Nothing due this week"}
+          href="/tenders?view=open"
+        />
+        <StatTile label="Submitted" value={String(k.submitted)} context="Waiting for the result" href="/tenders?view=submitted" />
+        <StatTile
+          label="Won"
+          value={String(k.won)}
+          context={k.won > 0 ? `${wonMoney} ${range.label}` : `None ${range.label}`}
+          href="/tenders?view=won"
+        />
+        <StatTile label="Lost" value={String(k.lost)} context={`${k.lost > 0 ? "" : "None "}${range.label}`.trim()} href="/tenders?view=lost" />
+        <StatTile
+          label="Win rate"
+          value={k.winRate === null ? "–" : formatPercent(k.winRate)}
+          context={k.decided > 0 ? `${k.won} of ${k.decided} decided ${range.label}` : `No results ${range.label}`}
+        />
+        <StatTile
+          label="Pipeline value"
+          value={mainPipeline ? formatCompactMoney(mainPipeline.value, mainPipeline.currency) : "–"}
+          context={
+            <>
+              {k.pipelineCount} {k.pipelineCount === 1 ? "tender" : "tenders"} in play
+              {otherPipeline.length > 0 && (
+                <span className="block">+ {otherPipeline.map((m) => formatCompactMoney(m.value, m.currency)).join(" + ")}</span>
+              )}
+            </>
+          }
+        />
+      </section>
+
+      {/* ---------- Lists ---------- */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <Panel
+            title="Upcoming deadlines"
+            description="Open tenders due in the next 14 days, and any that are overdue"
+            footer={<FooterLink href="/tenders?view=open">All open tenders</FooterLink>}
+          >
+            <DeadlineList tenders={deadlines} />
+          </Panel>
+
+          <Panel
+            title="Latest changes"
+            description="Across all tenders"
+            footer={canSeeAllActivity ? <FooterLink href="/activity">All activity</FooterLink> : undefined}
+          >
+            <div className="px-5 py-4">
+              <ActivityFeed
+                items={data.activity.items.slice(0, 8)}
+                dayLabels={data.activity.dayLabels}
+                tenders={data.activity.tenders}
+                compact
+              />
+            </div>
+          </Panel>
+        </div>
+
+        <Panel
+          title="My open tasks"
+          description={data.myTaskCount === 0 ? "All done" : `${data.myTaskCount} open ${data.myTaskCount === 1 ? "task" : "tasks"}`}
+          footer={<FooterLink href="/tasks">My tasks</FooterLink>}
+          className="self-start"
+        >
+          <MyTasksWidget tasks={data.myTasks} today={today} />
+        </Panel>
       </div>
     </>
+  );
+}
+
+// ---------------------------------------------------------------------
+// A white box with a title, its content, and an optional link below
+// ---------------------------------------------------------------------
+function Panel({
+  title,
+  description,
+  footer,
+  className,
+  children,
+}: {
+  title: string;
+  description?: string;
+  footer?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const id = `panel-${title.toLowerCase().replace(/\W+/g, "-")}`;
+  return (
+    <section aria-labelledby={id} className={`overflow-hidden rounded-lg border bg-background ${className ?? ""}`}>
+      <div className="border-b px-5 py-3">
+        <h2 id={id} className="text-base font-semibold">{title}</h2>
+        {description && <p className="text-xs text-muted-foreground">{description}</p>}
+      </div>
+      {children}
+      {footer && <div className="border-t px-5 py-2.5">{footer}</div>}
+    </section>
+  );
+}
+
+function FooterLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+      {children}
+      <ArrowRight className="size-3.5" aria-hidden />
+    </Link>
   );
 }

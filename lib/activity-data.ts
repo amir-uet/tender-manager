@@ -4,6 +4,7 @@
 //  lib/activity.ts):
 //    loadTenderActivity()  the Activity tab of ONE tender     Step 5.2
 //    loadGlobalActivity()  the Activity page, ALL tenders      Step 5.3
+//                          (and the Dashboard's latest changes, Step 6.1)
 //
 //  Reads with the signed-in person's permissions (RLS).
 // =====================================================================
@@ -104,7 +105,12 @@ export type GlobalFeedData = FeedData & {
   olderCursor: number | null; // ?before= for the next page; null = no older activity
 };
 
-export async function loadGlobalActivity(supabase: Supabase, before: number | null): Promise<GlobalFeedData> {
+// pageSize: 100 on the Activity page; the Dashboard asks for a few (Step 6.1)
+export async function loadGlobalActivity(
+  supabase: Supabase,
+  before: number | null,
+  pageSize: number = GLOBAL_ACTIVITY_PAGE
+): Promise<GlobalFeedData> {
   // Paging: status changes are kept to the same time window as the log
   // rows on this page. The upper end is the time of the row we page from.
   let until: string | null = null;
@@ -126,14 +132,14 @@ export async function loadGlobalActivity(supabase: Supabase, before: number | nu
     )
     .or("tender_id.not.is.null,entity_type.eq.tender")
     .order("id", { ascending: false })
-    .limit(GLOBAL_ACTIVITY_PAGE);
+    .limit(pageSize);
   if (before) logQuery = logQuery.lt("id", before);
   const { data: logData } = await logQuery;
 
   type GlobalRow = ActivityRow & { tender: TenderRef | null };
   const raw = (logData ?? []) as unknown as GlobalRow[];
   const log = raw.filter((r) => r.tender_id || r.entity_type === "tender");
-  const hasMore = raw.length === GLOBAL_ACTIVITY_PAGE;
+  const hasMore = raw.length === pageSize;
   const oldest = hasMore ? raw[raw.length - 1].created_at : null;
 
   // 2. Status changes in the same window, and the current names of the
@@ -152,7 +158,7 @@ export async function loadGlobalActivity(supabase: Supabase, before: number | nu
        tender:tenders!tender_status_history_tender_id_fkey(id, reference_no, title, currency)`
     )
     .order("changed_at", { ascending: false })
-    .limit(GLOBAL_ACTIVITY_PAGE);
+    .limit(pageSize);
   if (oldest) statusQuery = statusQuery.gte("changed_at", oldest);
   if (until) statusQuery = statusQuery.lt("changed_at", until);
 
@@ -189,7 +195,7 @@ export async function loadGlobalActivity(supabase: Supabase, before: number | nu
     items,
     dayLabels: dayLabelsFor(items),
     truncated: false, // paging instead (see olderCursor)
-    limit: GLOBAL_ACTIVITY_PAGE,
+    limit: pageSize,
     tenders: Object.fromEntries([...tenderRefs].map(([id, t]) => [id, { reference_no: t.reference_no, title: t.title }])),
     olderCursor: hasMore ? raw[raw.length - 1].id : null,
   };

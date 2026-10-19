@@ -9,7 +9,7 @@
 //
 //  Used on a tender's Activity tab (Step 5.2) and on the Activity page
 //  for all tenders (Step 5.3), where `tenders` adds a line saying which
-//  tender each change belongs to.
+//  tender each change belongs to. `compact` = Dashboard widget (6.1).
 // =====================================================================
 "use client";
 
@@ -38,9 +38,11 @@ type Props = {
   limit?: number;
   // All-tenders page: tender id → reference and title
   tenders?: Record<string, { reference_no: string; title: string }>;
+  // Dashboard (Step 6.1): no filter buttons, tighter spacing
+  compact?: boolean;
 };
 
-export function ActivityFeed({ items, dayLabels, truncated, limit, tenders }: Props) {
+export function ActivityFeed({ items, dayLabels, truncated, limit, tenders, compact }: Props) {
   const [filter, setFilter] = useState<"all" | ActivityKind>("all");
 
   const count = (k: "all" | ActivityKind) => (k === "all" ? items.length : items.filter((i) => i.kind === k).length);
@@ -60,8 +62,8 @@ export function ActivityFeed({ items, dayLabels, truncated, limit, tenders }: Pr
 
   return (
     <div>
-      {/* Filter buttons, with how many of each */}
-      <div role="group" aria-label="Show" className="mb-6 flex flex-wrap gap-2">
+      {/* Filter buttons, with how many of each (not on the Dashboard) */}
+      <div role="group" aria-label="Show" className={cn("mb-6 flex flex-wrap gap-2", compact && "hidden")}>
         {FILTERS.filter((k) => k === "all" || count(k) > 0).map((k) => (
           <button
             key={k}
@@ -81,13 +83,13 @@ export function ActivityFeed({ items, dayLabels, truncated, limit, tenders }: Pr
         ))}
       </div>
 
-      <div className="space-y-8">
+      <div className={compact ? "space-y-5" : "space-y-8"}>
         {days.map((group) => (
           <section key={group.day} aria-label={dayLabels[group.day] ?? group.day}>
             <h3 className="mb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
               {dayLabels[group.day] ?? group.day}
             </h3>
-            <ol className="space-y-5">
+            <ol className={compact ? "space-y-4" : "space-y-5"}>
               {group.items.map((item, i) => (
                 <FeedRow
                   key={item.key}
