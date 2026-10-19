@@ -6,6 +6,9 @@
 //    - Tick a box to complete a task (owner/team/managers, or the
 //      person it's assigned to)
 //    - ⋯ menu → Edit / Delete (people who can edit the tender)
+//
+//  STEP 3.2: the due-date label moved to due-label.tsx (shared with the
+//  My tasks page).
 // =====================================================================
 "use client";
 
@@ -22,8 +25,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TaskDialog } from "@/components/tasks/task-dialog";
+import { DueLabel } from "@/components/tasks/due-label";
 import { deleteTask, setTaskDone } from "@/app/(app)/tenders/task-actions";
-import { formatDate, formatDay } from "@/lib/dates";
 import { getInitials } from "@/lib/roles";
 import type { Priority } from "@/lib/tender-input";
 
@@ -171,7 +174,7 @@ function TaskRow({
         {task.description && <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{task.description}</p>}
 
         <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <DueLabel task={task} today={today} />
+          <DueLabel dueDate={task.due_date} status={task.status} completedAt={task.completed_at} today={today} />
           <span className="flex items-center gap-1.5">
             {assigneeName ? (
               <>
@@ -219,27 +222,4 @@ function TaskRow({
       )}
     </li>
   );
-}
-
-// "Due today" (red), "Due tomorrow" (amber), "Due 30 Oct 2026", "Done 18 Oct"
-function DueLabel({ task, today }: { task: TaskItem; today: string }) {
-  if (task.status === "done") {
-    return <span>{task.completed_at ? `Done ${formatDate(task.completed_at)}` : "Done"}</span>;
-  }
-  if (!task.due_date) return <span>No due date</span>;
-
-  const days = Math.round((Date.parse(`${task.due_date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
-  let label = `Due ${formatDay(task.due_date)}`;
-  let tone = "";
-  if (days < 0) {
-    label = `${-days} ${-days === 1 ? "day" : "days"} overdue`;
-    tone = "rounded bg-red-50 px-1.5 py-0.5 font-medium text-red-700 ring-1 ring-red-200";
-  } else if (days === 0) {
-    label = "Due today";
-    tone = "rounded bg-red-50 px-1.5 py-0.5 font-medium text-red-700 ring-1 ring-red-200";
-  } else if (days === 1) {
-    label = "Due tomorrow";
-    tone = "rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800 ring-1 ring-amber-200";
-  }
-  return <span className={cn("tabular-nums", tone)}>{label}</span>;
 }
