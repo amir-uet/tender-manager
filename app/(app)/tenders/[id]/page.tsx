@@ -3,7 +3,7 @@
 //  One tender: header, key facts, and tabs.
 //    Overview   description, details, team             (team: Step 2.5)
 //    Tasks      tasks with assignees and due dates      (Step 3.1)
-//    Documents  Milestone 4
+//    Documents  uploads grouped by category                (Step 4.1)
 //    Activity   status history (Step 2.4); full activity in Milestone 5
 //
 //  "Edit" and "Change status" only show for people allowed to edit THIS
@@ -26,6 +26,7 @@ import { ChangeStatusDialog } from "@/components/tenders/change-status-dialog";
 import { StatusHistory, type StatusHistoryEntry } from "@/components/tenders/status-history";
 import { TenderTeam } from "@/components/tenders/tender-team";
 import { TaskList, type TaskItem } from "@/components/tasks/task-list";
+import { DocumentList, type DocumentItem } from "@/components/documents/document-list";
 import { APP_TIMEZONE } from "@/lib/config";
 import { formatDate, formatDateTime, todayIso } from "@/lib/dates";
 import { formatMoney, lostReasonLabel, type TenderStatus } from "@/lib/tenders";
@@ -97,14 +98,16 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
   const supabase = await createClient();
   const onOverview = tab === "overview";
   const onTasks = tab === "tasks";
+  const onDocuments = tab === "documents";
   const [
-    { data: canEdit }, { data: proposals }, { data: history }, { data: teamRows }, { data: people },
-    { data: openTaskRows }, { data: taskRows },
+    { data: canEdit }, { data: docSummary }, { data: history }, { data: teamRows }, { data: people },
+    { data: openTaskRows }, { data: taskRows }, { data: documentRows },
   ] = await Promise.all([
     // Same rule as the database's RLS policy for updates
     supabase.rpc("can_edit_tender", { p_tender_id: tender.id }),
-    // Is there a proposal document? ("Submitted" needs one)
-    supabase.from("documents").select("id").eq("tender_id", tender.id).eq("category", "proposal").limit(1),
+    // All documents' categories: the count on the tab, and whether a
+    // proposal exists ("Submitted" needs one)
+    supabase.from("documents").select("id, category").eq("tender_id", tender.id),
     // Status history, only when the Activity tab is open
     tab === "activity"
       ? supabase
@@ -146,7 +149,23 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
           .order("due_date", { ascending: true, nullsFirst: false })
           .order("created_at", { ascending: true })
       : Promise.resolve({ data: null }),
+    // Documents with their CURRENT file (Documents tab). Two links exist
+    // between documents and document_versions, so we name the
+    // "current version" one.
+    onDocuments
+      ? supabase
+          .from("documents")
+          .select(
+            `id, name, category,
+             current:document_versions!documents_current_version_fk(id, version_no, file_name, file_size, uploaded_at,
+               uploader:profiles!document_versions_uploaded_by_fkey(full_name, email))`
+          )
+          .eq("tender_id", tender.id)
+          .order("name")
+      : Promise.resolve({ data: null }),
   ]);
+  const documentCount = (docSummary ?? []).length;
+  const hasProposal = (docSummary ?? []).some((d) => d.category === "proposal");
 
   // ---- Team: owner, current members, and who can still be added ----
   type PersonRow = { id: string; full_name: string; email: string };
@@ -189,7 +208,7 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
             <ChangeStatusDialog
               tenderId={tender.id}
               currentStatus={tender.status}
-              hasProposal={(proposals ?? []).length > 0}
+              hasProposal={hasProposal}
               today={today}
             />
             <Link href={`/tenders/${tender.id}/edit`} className={buttonVariants({ variant: "outline" })}>
@@ -212,7 +231,7 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
         <Fact label="Priority">{PRIORITY_LABELS[tender.priority]}</Fact>
       </dl>
 
-      <TenderTabs tenderId={tender.id} active={tab} counts={{ tasks: (openTaskRows ?? []).length }} />
+      <TenderTabs tenderId={tender.id} active={tab} counts={{ tasks: (openTaskRows ?? []).length, documents: documentCount }} />
 
       {/* ---------- Tab content ---------- */}
       {tab === "overview" && (
@@ -283,7 +302,14 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
           today={todayIso()}
         />
       )}
-      {tab === "documents" && <ComingSoon text="Document uploads with version history arrive in Milestone 4." />}
+      {tab === "documents" && (
+        <DocumentList
+          tenderId={tender.id}
+          documents={(documentRows ?? []) as unknown as DocumentItem[]}
+          canUpload={!!canEdit}
+          canDelete={me.role === "admin" || me.role === "manager"}
+        />
+      )}
       {tab === "activity" && (
         <section aria-labelledby="history-heading" className="max-w-2xl">
           <h2 id="history-heading" className="mb-4 text-base font-semibold">Status history</h2>
@@ -323,10 +349,4 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 function Muted({ children }: { children: React.ReactNode }) {
   return <span className="font-normal text-muted-foreground">{children}</span>;
-}
-
-function ComingSoon({ text }: { text: string }) {
-  return (
-    <div className="rounded-lg border border-dashed bg-background p-10 text-center text-sm text-muted-foreground">{text}</div>
-  );
 }

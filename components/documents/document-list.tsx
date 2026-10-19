@@ -1,0 +1,199 @@
+// =====================================================================
+//  components/documents/document-list.tsx
+//  The Documents tab: documents grouped by category (Client documents,
+//  Proposal, Pricing, Legal, Other), each with its current file.
+//    View      opens PDFs / images in a new browser tab
+//    Download  saves the file under its original name
+//    Delete    managers and admins (asks for confirmation)
+// =====================================================================
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Download, Eye, FileArchive, FileImage, FileSpreadsheet, FileText, File as FileIcon, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { UploadDialog } from "@/components/documents/upload-dialog";
+import { deleteDocument } from "@/app/(app)/tenders/document-actions";
+import { formatDate } from "@/lib/dates";
+import { canPreview, DOCUMENT_CATEGORIES, fileExtension, formatBytes, type DocumentCategory } from "@/lib/documents";
+
+export type DocumentItem = {
+  id: string;
+  name: string;
+  category: DocumentCategory;
+  current: {
+    id: string;
+    version_no: number;
+    file_name: string;
+    file_size: number;
+    uploaded_at: string;
+    uploader: { full_name: string; email: string } | null;
+  } | null;
+};
+
+type Props = {
+  tenderId: string;
+  documents: DocumentItem[];
+  canUpload: boolean;  // can edit the tender
+  canDelete: boolean;  // managers and admins
+};
+
+export function DocumentList({ tenderId, documents, canUpload, canDelete }: Props) {
+  const groups = DOCUMENT_CATEGORIES
+    .map((c) => ({ ...c, docs: documents.filter((d) => d.category === c.key) }))
+    .filter((g) => g.docs.length > 0);
+
+  return (
+    <section aria-labelledby="docs-heading" className="max-w-4xl">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="docs-heading" className="text-base font-semibold">Documents</h2>
+          <p className="text-sm text-muted-foreground">
+            {documents.length === 0 ? "No documents yet" : `${documents.length} ${documents.length === 1 ? "document" : "documents"}`}
+          </p>
+        </div>
+        {canUpload && <UploadDialog tenderId={tenderId} />}
+      </div>
+
+      {documents.length === 0 ? (
+        <div className="rounded-lg border border-dashed bg-background px-6 py-10 text-center">
+          <p className="font-medium">Keep every file for this bid in one place</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+            Upload the client&apos;s tender documents, your proposal, pricing and legal papers.
+            A proposal document is needed before the tender can be marked Submitted.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {groups.map((g) => (
+            <div key={g.key}>
+              <h3 className="mb-2 text-sm font-semibold">{g.label}</h3>
+              <ul className="divide-y rounded-lg border bg-background">
+                {g.docs.map((d) => (
+                  <DocumentRow key={d.id} doc={d} canDelete={canDelete} />
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Icon that matches the file type
+function TypeIcon({ fileName }: { fileName?: string }) {
+  const ext = fileName ? fileExtension(fileName) : "";
+  const Icon = ["xls", "xlsx", "csv", "ods"].includes(ext)
+    ? FileSpreadsheet
+    : ["png", "jpg", "jpeg"].includes(ext)
+      ? FileImage
+      : ext === "zip"
+        ? FileArchive
+        : ["pdf", "doc", "docx", "txt", "rtf", "odt", "ppt", "pptx"].includes(ext)
+          ? FileText
+          : FileIcon;
+  return <Icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />;
+}
+
+function DocumentRow({ doc, canDelete }: { doc: DocumentItem; canDelete: boolean }) {
+  const router = useRouter();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [isPending, startTransition] = useTransition();
+  const v = doc.current;
+
+  function remove() {
+    startTransition(async () => {
+      const result = await deleteDocument(doc.id);
+      if (result.ok) {
+        toast.success(result.message);
+        setConfirmOpen(false);
+        router.refresh();
+      } else {
+        toast.error(result.error);
+      }
+    });
+  }
+
+  return (
+    // Phone: name/details on top, buttons on their own line below.
+    // Desktop: everything on one line, buttons on the right.
+    <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:gap-3">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <TypeIcon fileName={v?.file_name} />
+
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+            {doc.name}
+            {v && (
+              <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+                v{v.version_no}
+              </span>
+            )}
+          </p>
+          {v ? (
+            <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+              <span className="max-w-64 truncate">{v.file_name}</span>
+              <span className="tabular-nums">{formatBytes(v.file_size)}</span>
+              <span>
+                {formatDate(v.uploaded_at)}
+                {v.uploader && `, by ${v.uploader.full_name || v.uploader.email}`}
+              </span>
+            </p>
+          ) : (
+            <p className="mt-0.5 text-xs text-muted-foreground">No file uploaded</p>
+          )}
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1 pl-8 sm:pl-0">
+        {v && canPreview(v.file_name) && (
+          <a href={`/api/documents/${v.id}?view=1`} target="_blank" rel="noopener" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+            <Eye className="size-4" aria-hidden />
+            View
+          </a>
+        )}
+        {v && (
+          <a href={`/api/documents/${v.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <Download className="size-4" aria-hidden />
+            Download
+          </a>
+        )}
+        {canDelete && (
+          <Button variant="ghost" size="icon-sm" aria-label={`Delete ${doc.name}`} onClick={() => setConfirmOpen(true)}>
+            <Trash2 className="size-4" aria-hidden />
+          </Button>
+        )}
+      </div>
+
+      {canDelete && (
+        <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Delete {doc.name}?</DialogTitle>
+              <DialogDescription>
+                The document and all its versions will be permanently removed. This can&apos;t be undone.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+              <Button variant="destructive" disabled={isPending} onClick={remove}>
+                {isPending ? "Deleting..." : "Delete document"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </li>
+  );
+}
