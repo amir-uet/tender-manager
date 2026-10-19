@@ -1,7 +1,7 @@
 // =====================================================================
 //  app/(app)/profile/profile-form.tsx
 //  "Your details" card: editable name, read-only email and role, and
-//  the email-reminder checkbox.
+//  the email checkbox (daily reminders + @mention emails, Step 5.1).
 //
 //  onSubmit + transition (not <form action>) so the fields keep what
 //  the user typed if saving fails.
@@ -75,9 +75,10 @@ export function ProfileForm({ fullName, email, role, notifyEmail }: Props) {
           className="mt-0.5 size-4 shrink-0 accent-primary"
         />
         <span>
-          <span className="font-medium">Email me reminders</span>
+          <span className="font-medium">Email me reminders and mentions</span>
           <span className="block text-muted-foreground">
-            Tender deadlines and tasks due soon. In-app notifications always stay on.
+            Tender deadlines, tasks due soon, and when someone @mentions you in a comment. In-app
+            notifications always stay on.
           </span>
         </span>
       </label>

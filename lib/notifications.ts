@@ -4,7 +4,8 @@
 //
 //  Notifications are CREATED by the database, never by the browser:
 //    assigned           → trigger when a task is assigned to someone
-//    mention            → trigger when someone is @mentioned (Milestone 5)
+//    mention            → trigger when someone is @mentioned (Step 5.1;
+//                         mentions added by an edit: comment-actions.ts)
 //    deadline_reminder  → daily reminder job (Step 3.4)
 //    task_due           → daily reminder job (Step 3.4)
 //  The app only reads them and marks them as read.
@@ -26,7 +27,7 @@ export type NotificationItem = {
 export function notificationHref(n: Pick<NotificationItem, "kind" | "tender_id" | "task_id">): string {
   if (!n.tender_id) return "/tasks";
   if (n.task_id || n.kind === "assigned" || n.kind === "task_due") return `/tenders/${n.tender_id}?tab=tasks`;
-  if (n.kind === "mention") return `/tenders/${n.tender_id}?tab=activity`;
+  if (n.kind === "mention") return `/tenders/${n.tender_id}?tab=comments`;
   return `/tenders/${n.tender_id}`;
 }
 

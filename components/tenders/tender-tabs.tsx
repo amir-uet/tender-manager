@@ -4,6 +4,7 @@
 //  can be bookmarked or shared, and the page works without JavaScript.
 //
 //  STEP 3.1: optional counts next to a tab label (e.g. open tasks).
+//  STEP 5.1: new "Comments" tab.
 // =====================================================================
 
 import Link from "next/link";
@@ -13,6 +14,7 @@ export const TENDER_TABS = [
   { key: "overview", label: "Overview" },
   { key: "tasks", label: "Tasks" },
   { key: "documents", label: "Documents" },
+  { key: "comments", label: "Comments" },
   { key: "activity", label: "Activity" },
 ] as const;
 

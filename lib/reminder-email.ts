@@ -52,12 +52,12 @@ export function buildReminderEmail(opts: {
     ${section("Tender deadlines", deadlines)}
     ${section("Your tasks", tasks)}
     <p style="margin:28px 0 0;"><a href="${siteUrl}/tasks" style="background:#1c5d4e;color:#ffffff;padding:10px 16px;border-radius:6px;text-decoration:none;font-size:14px;font-weight:bold;display:inline-block;">Open My tasks</a></p>
-    <p style="font-size:12px;color:#5a6964;margin:24px 0 0;">You get this because email reminders are on in your profile. Turn them off any time under Profile → Email me reminders.</p>
+    <p style="font-size:12px;color:#5a6964;margin:24px 0 0;">You get this because email reminders are on in your profile. Turn them off any time under Profile → Email me reminders and mentions.</p>
   </div>`;
 
   const lines = (heading: string, items: Reminder[]) =>
     items.length === 0 ? "" : `\n${heading}\n${items.map((r) => `- ${r.title}: ${r.body}\n  ${linkFor(r, siteUrl)}`).join("\n")}\n`;
-  const text = `Good morning ${name},\n\nHere's what needs your attention today, ${dateLabel}.\n${lines("Tender deadlines", deadlines)}${lines("Your tasks", tasks)}\nMy tasks: ${siteUrl}/tasks\n\nTurn these emails off under Profile → Email me reminders.`;
+  const text = `Good morning ${name},\n\nHere's what needs your attention today, ${dateLabel}.\n${lines("Tender deadlines", deadlines)}${lines("Your tasks", tasks)}\nMy tasks: ${siteUrl}/tasks\n\nTurn these emails off under Profile → Email me reminders and mentions.`;
 
   return { subject, html, text };
 }

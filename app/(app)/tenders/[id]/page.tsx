@@ -5,7 +5,8 @@
 //    Tasks      tasks with assignees and due dates      (Step 3.1)
 //    Documents  uploads grouped by category                (Step 4.1)
 //               new versions, version history, restore     (Step 4.2)
-//    Activity   status history (Step 2.4); full activity in Milestone 5
+//    Comments   conversations with replies and @mentions   (Step 5.1)
+//    Activity   status history (Step 2.4); full activity in Step 5.2
 //
 //  "Edit" and "Change status" only show for people allowed to edit THIS
 //  tender, decided by the database function can_edit_tender() — the
@@ -28,6 +29,8 @@ import { StatusHistory, type StatusHistoryEntry } from "@/components/tenders/sta
 import { TenderTeam } from "@/components/tenders/tender-team";
 import { TaskList, type TaskItem } from "@/components/tasks/task-list";
 import { DocumentList, type DocumentItem } from "@/components/documents/document-list";
+import { CommentList, type CommentItem } from "@/components/comments/comment-list";
+import type { MentionPerson } from "@/lib/mentions";
 import { APP_TIMEZONE } from "@/lib/config";
 import { formatDate, formatDateTime, todayIso } from "@/lib/dates";
 import { formatMoney, lostReasonLabel, type TenderStatus } from "@/lib/tenders";
@@ -100,9 +103,11 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
   const onOverview = tab === "overview";
   const onTasks = tab === "tasks";
   const onDocuments = tab === "documents";
+  const onComments = tab === "comments";
   const [
     { data: canEdit }, { data: docSummary }, { data: history }, { data: teamRows }, { data: people },
     { data: openTaskRows }, { data: taskRows }, { data: documentRows },
+    { count: commentCount }, { data: commentRows }, { data: mentionPeople },
   ] = await Promise.all([
     // Same rule as the database's RLS policy for updates
     supabase.rpc("can_edit_tender", { p_tender_id: tender.id }),
@@ -164,6 +169,27 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
           )
           .eq("tender_id", tender.id)
           .order("name")
+      : Promise.resolve({ data: null }),
+    // Number of comments, for the count on the Comments tab
+    // (head: true = count only, no rows downloaded)
+    supabase.from("comments").select("id", { count: "exact", head: true }).eq("tender_id", tender.id),
+    // All comments with their author (Comments tab), oldest first
+    onComments
+      ? supabase
+          .from("comments")
+          .select("id, parent_id, body, mentions, created_at, edited_at, author:profiles!comments_author_id_fkey(id, full_name, email)")
+          .eq("tender_id", tender.id)
+          .order("created_at", { ascending: true })
+      : Promise.resolve({ data: null }),
+    // Everyone who can be @mentioned: all active people, viewers too
+    // (they can read the comment even though they can't reply)
+    onComments
+      ? supabase
+          .from("profiles")
+          .select("id, full_name, email")
+          .eq("is_active", true)
+          .is("anonymised_at", null)
+          .order("full_name")
       : Promise.resolve({ data: null }),
   ]);
   const documentCount = (docSummary ?? []).length;
@@ -233,7 +259,11 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
         <Fact label="Priority">{PRIORITY_LABELS[tender.priority]}</Fact>
       </dl>
 
-      <TenderTabs tenderId={tender.id} active={tab} counts={{ tasks: (openTaskRows ?? []).length, documents: documentCount }} />
+      <TenderTabs
+        tenderId={tender.id}
+        active={tab}
+        counts={{ tasks: (openTaskRows ?? []).length, documents: documentCount, comments: commentCount ?? 0 }}
+      />
 
       {/* ---------- Tab content ---------- */}
       {tab === "overview" && (
@@ -316,12 +346,23 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
           canDelete={me.role === "admin" || me.role === "manager"}
         />
       )}
+      {tab === "comments" && (
+        <CommentList
+          tenderId={tender.id}
+          comments={(commentRows ?? []) as unknown as CommentItem[]}
+          people={(mentionPeople ?? []) as MentionPerson[]}
+          me={{ id: me.id, role: me.role }}
+          // "now" from the server, so "5 min ago" is the same on the
+          // server and in the browser
+          now={new Date().toISOString()}
+        />
+      )}
       {tab === "activity" && (
         <section aria-labelledby="history-heading" className="max-w-2xl">
           <h2 id="history-heading" className="mb-4 text-base font-semibold">Status history</h2>
           <StatusHistory entries={(history ?? []) as unknown as StatusHistoryEntry[]} />
           <p className="mt-8 text-xs text-muted-foreground">
-            Changes to tasks, documents and comments will also appear here from Milestone 5.
+            Changes to tasks, documents and comments will also appear here from Step 5.2.
           </p>
         </section>
       )}
