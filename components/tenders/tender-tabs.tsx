@@ -2,6 +2,8 @@
 //  components/tenders/tender-tabs.tsx
 //  Tabs on the tender detail page. Plain links (?tab=...), so a tab
 //  can be bookmarked or shared, and the page works without JavaScript.
+//
+//  STEP 3.1: optional counts next to a tab label (e.g. open tasks).
 // =====================================================================
 
 import Link from "next/link";
@@ -20,7 +22,15 @@ export function isTenderTab(value: unknown): value is TenderTab {
   return TENDER_TABS.some((t) => t.key === value);
 }
 
-export function TenderTabs({ tenderId, active }: { tenderId: string; active: TenderTab }) {
+export function TenderTabs({
+  tenderId,
+  active,
+  counts = {},
+}: {
+  tenderId: string;
+  active: TenderTab;
+  counts?: Partial<Record<TenderTab, number>>;
+}) {
   return (
     <nav aria-label="Tender sections" className="-mx-4 mb-6 overflow-x-auto border-b px-4 md:mx-0 md:px-0">
       <ul className="flex w-max gap-6">
@@ -41,6 +51,11 @@ export function TenderTabs({ tenderId, active }: { tenderId: string; active: Ten
                 )}
               >
                 {tab.label}
+                {!!counts[tab.key] && (
+                  <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">
+                    {counts[tab.key]}
+                  </span>
+                )}
               </Link>
             </li>
           );

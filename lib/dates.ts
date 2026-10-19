@@ -6,6 +6,9 @@
 //  STEP 2.2 ADDS: conversion between what a person types in a form
 //  ("30 Oct 2026" + "12:00", meaning company time) and the exact moment
 //  stored in the database (UTC). Handles summer/winter time changes.
+//
+//  STEP 3.1 ADDS: helpers for date-only values (task due dates):
+//  todayIso() and daysFromToday().
 // =====================================================================
 
 import { APP_LOCALE, APP_TIMEZONE } from "@/lib/config";
@@ -26,6 +29,32 @@ export function calendarDaysUntil(target: Date, now: Date = new Date()): number 
   const today = Date.parse(`${calendarDay(now)}T00:00:00Z`);
   const day = Date.parse(`${calendarDay(target)}T00:00:00Z`);
   return Math.round((day - today) / 86_400_000);
+}
+
+// Today in the company time zone, as "YYYY-MM-DD" (for date inputs and
+// for comparing with date-only columns such as tasks.due_date)
+export function todayIso(now: Date = new Date()): string {
+  return calendarDay(now);
+}
+
+// Days from today to a date-only value "YYYY-MM-DD" (company time zone).
+//   tomorrow → 1, today → 0, two days ago → -2
+export function daysFromToday(isoDate: string, now: Date = new Date()): number {
+  const today = Date.parse(`${calendarDay(now)}T00:00:00Z`);
+  const day = Date.parse(`${isoDate.slice(0, 10)}T00:00:00Z`);
+  return Math.round((day - today) / 86_400_000);
+}
+
+// Date-only value "2026-10-30" → "30 Oct 2026".
+// Formatted in UTC on purpose: a date-only value has no time, so it must
+// never shift to the previous/next day because of a time zone.
+export function formatDay(isoDate: string): string {
+  return new Intl.DateTimeFormat(APP_LOCALE, {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(`${isoDate.slice(0, 10)}T00:00:00Z`));
 }
 
 // "18 Oct 2026"

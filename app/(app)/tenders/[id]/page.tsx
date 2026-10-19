@@ -2,7 +2,7 @@
 //  app/(app)/tenders/[id]/page.tsx      URL: /tenders/<id>?tab=...
 //  One tender: header, key facts, and tabs.
 //    Overview   description, details, team             (team: Step 2.5)
-//    Tasks      Milestone 3
+//    Tasks      tasks with assignees and due dates      (Step 3.1)
 //    Documents  Milestone 4
 //    Activity   status history (Step 2.4); full activity in Milestone 5
 //
@@ -25,8 +25,9 @@ import { isTenderTab, TenderTabs, type TenderTab } from "@/components/tenders/te
 import { ChangeStatusDialog } from "@/components/tenders/change-status-dialog";
 import { StatusHistory, type StatusHistoryEntry } from "@/components/tenders/status-history";
 import { TenderTeam } from "@/components/tenders/tender-team";
+import { TaskList, type TaskItem } from "@/components/tasks/task-list";
 import { APP_TIMEZONE } from "@/lib/config";
-import { formatDate, formatDateTime } from "@/lib/dates";
+import { formatDate, formatDateTime, todayIso } from "@/lib/dates";
 import { formatMoney, lostReasonLabel, type TenderStatus } from "@/lib/tenders";
 import { PRIORITY_LABELS, type Priority } from "@/lib/tender-input";
 
@@ -95,7 +96,11 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
 
   const supabase = await createClient();
   const onOverview = tab === "overview";
-  const [{ data: canEdit }, { data: proposals }, { data: history }, { data: teamRows }, { data: people }] = await Promise.all([
+  const onTasks = tab === "tasks";
+  const [
+    { data: canEdit }, { data: proposals }, { data: history }, { data: teamRows }, { data: people },
+    { data: openTaskRows }, { data: taskRows },
+  ] = await Promise.all([
     // Same rule as the database's RLS policy for updates
     supabase.rpc("can_edit_tender", { p_tender_id: tender.id }),
     // Is there a proposal document? ("Submitted" needs one)
@@ -118,8 +123,9 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
           .eq("tender_id", tender.id)
           .order("added_at")
       : Promise.resolve({ data: null }),
-    // People who could join the team (active, not viewers)
-    onOverview
+    // Active people who can work on tenders: team candidates (Overview)
+    // and possible task assignees (Tasks)
+    onOverview || onTasks
       ? supabase
           .from("profiles")
           .select("id, full_name, email")
@@ -127,6 +133,18 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
           .in("role", ["admin", "manager", "member"])
           .is("anonymised_at", null)
           .order("full_name")
+      : Promise.resolve({ data: null }),
+    // Open tasks, for the count on the Tasks tab
+    supabase.from("tasks").select("id").eq("tender_id", tender.id).eq("status", "open"),
+    // All tasks (Tasks tab). tasks links to profiles twice (assignee and
+    // creator), so we name the assignee link.
+    onTasks
+      ? supabase
+          .from("tasks")
+          .select("id, title, description, due_date, priority, status, completed_at, assignee_id, assignee:profiles!tasks_assignee_id_fkey(id, full_name, email)")
+          .eq("tender_id", tender.id)
+          .order("due_date", { ascending: true, nullsFirst: false })
+          .order("created_at", { ascending: true })
       : Promise.resolve({ data: null }),
   ]);
 
@@ -194,7 +212,7 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
         <Fact label="Priority">{PRIORITY_LABELS[tender.priority]}</Fact>
       </dl>
 
-      <TenderTabs tenderId={tender.id} active={tab} />
+      <TenderTabs tenderId={tender.id} active={tab} counts={{ tasks: (openTaskRows ?? []).length }} />
 
       {/* ---------- Tab content ---------- */}
       {tab === "overview" && (
@@ -254,7 +272,17 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
         </div>
       )}
 
-      {tab === "tasks" && <ComingSoon text="Tasks and deadlines for this tender arrive in Milestone 3." />}
+      {tab === "tasks" && (
+        <TaskList
+          tenderId={tender.id}
+          tasks={(taskRows ?? []) as unknown as TaskItem[]}
+          people={((people ?? []) as PersonRow[]).map((p) => ({ id: p.id, name: p.full_name || p.email }))}
+          canEdit={!!canEdit}
+          meId={me.id}
+          isViewer={me.role === "viewer"}
+          today={todayIso()}
+        />
+      )}
       {tab === "documents" && <ComingSoon text="Document uploads with version history arrive in Milestone 4." />}
       {tab === "activity" && (
         <section aria-labelledby="history-heading" className="max-w-2xl">
