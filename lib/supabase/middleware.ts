@@ -5,7 +5,7 @@
 //  Two jobs:
 //    1. Refresh the Supabase session cookie if it is about to expire,
 //       so users are not randomly logged out.
-//    2. Route protection:
+//    2. Route protection:   (STEP 3.4: /api/cron added to public paths)
 //         - not logged in  → send to /login
 //         - logged in on /login → send to /dashboard
 // =====================================================================
@@ -13,8 +13,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// Pages that can be visited WITHOUT being logged in
-const PUBLIC_PATHS = ["/login", "/reset-password", "/auth"];
+// Pages that can be visited WITHOUT being logged in.
+// "/api/cron" (Step 3.4): Vercel's daily scheduler isn't a signed-in
+// user. That route checks its own secret (CRON_SECRET) or admin login.
+const PUBLIC_PATHS = ["/login", "/reset-password", "/auth", "/api/cron"];
 
 export async function updateSession(request: NextRequest) {
   // Start with a "pass-through" response; we may swap it below
