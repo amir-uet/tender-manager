@@ -6,7 +6,7 @@
 //    Documents  uploads grouped by category                (Step 4.1)
 //               new versions, version history, restore     (Step 4.2)
 //    Comments   conversations with replies and @mentions   (Step 5.1)
-//    Activity   status history (Step 2.4); full activity in Step 5.2
+//    Activity   everything that changed, by whom and when   (Step 5.2)
 //
 //  "Edit" and "Change status" only show for people allowed to edit THIS
 //  tender, decided by the database function can_edit_tender() — the
@@ -25,11 +25,12 @@ import { StatusBadge } from "@/components/tenders/status-badge";
 import { Deadline } from "@/components/tenders/deadline";
 import { isTenderTab, TenderTabs, type TenderTab } from "@/components/tenders/tender-tabs";
 import { ChangeStatusDialog } from "@/components/tenders/change-status-dialog";
-import { StatusHistory, type StatusHistoryEntry } from "@/components/tenders/status-history";
 import { TenderTeam } from "@/components/tenders/tender-team";
 import { TaskList, type TaskItem } from "@/components/tasks/task-list";
 import { DocumentList, type DocumentItem } from "@/components/documents/document-list";
 import { CommentList, type CommentItem } from "@/components/comments/comment-list";
+import { ActivityFeed } from "@/components/activity/activity-feed";
+import { loadTenderActivity } from "@/lib/activity-data";
 import type { MentionPerson } from "@/lib/mentions";
 import { APP_TIMEZONE } from "@/lib/config";
 import { formatDate, formatDateTime, todayIso } from "@/lib/dates";
@@ -105,7 +106,7 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
   const onDocuments = tab === "documents";
   const onComments = tab === "comments";
   const [
-    { data: canEdit }, { data: docSummary }, { data: history }, { data: teamRows }, { data: people },
+    { data: canEdit }, { data: docSummary }, activity, { data: teamRows }, { data: people },
     { data: openTaskRows }, { data: taskRows }, { data: documentRows },
     { count: commentCount }, { data: commentRows }, { data: mentionPeople },
   ] = await Promise.all([
@@ -114,15 +115,8 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
     // All documents' categories: the count on the tab, and whether a
     // proposal exists ("Submitted" needs one)
     supabase.from("documents").select("id, category").eq("tender_id", tender.id),
-    // Status history, only when the Activity tab is open
-    tab === "activity"
-      ? supabase
-          .from("tender_status_history")
-          .select("id, from_status, to_status, note, changed_at, changed_by:profiles!tender_status_history_changed_by_fkey(full_name, email)")
-          .eq("tender_id", tender.id)
-          .order("changed_at", { ascending: false })
-          .order("id", { ascending: false })
-      : Promise.resolve({ data: null }),
+    // The activity feed, only when the Activity tab is open
+    tab === "activity" ? loadTenderActivity(supabase, tender.id, tender.currency) : Promise.resolve(null),
     // Team members (Overview tab). Two links to profiles exist on this
     // table (user_id and added_by), so we name the one we mean.
     onOverview
@@ -357,13 +351,20 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
           now={new Date().toISOString()}
         />
       )}
-      {tab === "activity" && (
-        <section aria-labelledby="history-heading" className="max-w-2xl">
-          <h2 id="history-heading" className="mb-4 text-base font-semibold">Status history</h2>
-          <StatusHistory entries={(history ?? []) as unknown as StatusHistoryEntry[]} />
-          <p className="mt-8 text-xs text-muted-foreground">
-            Changes to tasks, documents and comments will also appear here from Step 5.2.
-          </p>
+      {tab === "activity" && activity && (
+        <section aria-labelledby="activity-heading" className="max-w-3xl">
+          <div className="mb-4">
+            <h2 id="activity-heading" className="text-base font-semibold">Activity</h2>
+            <p className="text-sm text-muted-foreground">
+              Every change to this tender, its tasks, documents and comments. Recorded automatically and can&apos;t be edited.
+            </p>
+          </div>
+          <ActivityFeed
+            items={activity.items}
+            dayLabels={activity.dayLabels}
+            truncated={activity.truncated}
+            limit={activity.limit}
+          />
         </section>
       )}
     </>
