@@ -4,6 +4,7 @@
 //    Overview   description, details, team             (team: Step 2.5)
 //    Tasks      tasks with assignees and due dates      (Step 3.1)
 //    Documents  uploads grouped by category                (Step 4.1)
+//               new versions, version history, restore     (Step 4.2)
 //    Activity   status history (Step 2.4); full activity in Milestone 5
 //
 //  "Edit" and "Change status" only show for people allowed to edit THIS
@@ -149,16 +150,17 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
           .order("due_date", { ascending: true, nullsFirst: false })
           .order("created_at", { ascending: true })
       : Promise.resolve({ data: null }),
-    // Documents with their CURRENT file (Documents tab). Two links exist
-    // between documents and document_versions, so we name the
-    // "current version" one.
+    // Documents with ALL their versions (Documents tab + version
+    // history). Two links exist between documents and
+    // document_versions, so we name the "versions belong to a
+    // document" one. current_version_id says which one is current.
     onDocuments
       ? supabase
           .from("documents")
           .select(
-            `id, name, category,
-             current:document_versions!documents_current_version_fk(id, version_no, file_name, file_size, uploaded_at,
-               uploader:profiles!document_versions_uploaded_by_fkey(full_name, email))`
+            `id, name, category, current_version_id,
+             versions:document_versions!document_versions_document_id_fkey(id, version_no, file_name, file_size,
+               uploaded_at, change_note, uploader:profiles!document_versions_uploaded_by_fkey(full_name, email))`
           )
           .eq("tender_id", tender.id)
           .order("name")
@@ -305,7 +307,11 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
       {tab === "documents" && (
         <DocumentList
           tenderId={tender.id}
-          documents={(documentRows ?? []) as unknown as DocumentItem[]}
+          documents={((documentRows ?? []) as unknown as DocumentItem[]).map((d) => ({
+            ...d,
+            // Newest version first (for the history and the badge)
+            versions: [...(d.versions ?? [])].sort((a, b) => b.version_no - a.version_no),
+          }))}
           canUpload={!!canEdit}
           canDelete={me.role === "admin" || me.role === "manager"}
         />

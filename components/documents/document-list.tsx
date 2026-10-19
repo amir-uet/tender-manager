@@ -1,16 +1,33 @@
 // =====================================================================
 //  components/documents/document-list.tsx
 //  The Documents tab: documents grouped by category (Client documents,
-//  Proposal, Pricing, Legal, Other), each with its current file.
-//    View      opens PDFs / images in a new browser tab
-//    Download  saves the file under its original name
-//    Delete    managers and admins (asks for confirmation)
+//  Proposal, Pricing, Legal, Other), each showing its current file.
+//
+//  Each row:
+//    v3 badge   click to see the version history            (Step 4.2)
+//    View       opens PDFs / images in a new browser tab
+//    Download   saves the current file under its original name
+//    ⋯ menu     Upload new version   (people who can edit)   (Step 4.2)
+//               Version history      (everyone)              (Step 4.2)
+//               Delete               (managers and admins)
 // =====================================================================
 "use client";
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Eye, FileArchive, FileImage, FileSpreadsheet, FileText, File as FileIcon, Trash2 } from "lucide-react";
+import {
+  Download,
+  Eye,
+  FileArchive,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  File as FileIcon,
+  History,
+  MoreHorizontal,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -22,7 +39,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { UploadDialog } from "@/components/documents/upload-dialog";
+import { VersionHistory, type VersionItem } from "@/components/documents/version-history";
 import { deleteDocument } from "@/app/(app)/tenders/document-actions";
 import { formatDate } from "@/lib/dates";
 import { canPreview, DOCUMENT_CATEGORIES, fileExtension, formatBytes, type DocumentCategory } from "@/lib/documents";
@@ -31,14 +56,8 @@ export type DocumentItem = {
   id: string;
   name: string;
   category: DocumentCategory;
-  current: {
-    id: string;
-    version_no: number;
-    file_name: string;
-    file_size: number;
-    uploaded_at: string;
-    uploader: { full_name: string; email: string } | null;
-  } | null;
+  current_version_id: string | null;
+  versions: VersionItem[]; // newest first
 };
 
 type Props = {
@@ -80,7 +99,7 @@ export function DocumentList({ tenderId, documents, canUpload, canDelete }: Prop
               <h3 className="mb-2 text-sm font-semibold">{g.label}</h3>
               <ul className="divide-y rounded-lg border bg-background">
                 {g.docs.map((d) => (
-                  <DocumentRow key={d.id} doc={d} canDelete={canDelete} />
+                  <DocumentRow key={d.id} tenderId={tenderId} doc={d} canUpload={canUpload} canDelete={canDelete} />
                 ))}
               </ul>
             </div>
@@ -106,18 +125,29 @@ function TypeIcon({ fileName }: { fileName?: string }) {
   return <Icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />;
 }
 
-function DocumentRow({ doc, canDelete }: { doc: DocumentItem; canDelete: boolean }) {
+type RowProps = { tenderId: string; doc: DocumentItem; canUpload: boolean; canDelete: boolean };
+
+function DocumentRow({ tenderId, doc, canUpload, canDelete }: RowProps) {
   const router = useRouter();
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  // Which dialog is open for this row (only one at a time)
+  const [dialog, setDialog] = useState<"version" | "history" | "delete" | null>(null);
   const [isPending, startTransition] = useTransition();
-  const v = doc.current;
+
+  // The current file: the version the document points at
+  const v = doc.versions.find((x) => x.id === doc.current_version_id) ?? doc.versions[0] ?? null;
+
+  // Opens/closes one dialog; closing any of them sets "none open"
+  const dialogProps = (name: "version" | "history" | "delete") => ({
+    open: dialog === name,
+    onOpenChange: (open: boolean) => setDialog(open ? name : null),
+  });
 
   function remove() {
     startTransition(async () => {
       const result = await deleteDocument(doc.id);
       if (result.ok) {
         toast.success(result.message);
-        setConfirmOpen(false);
+        setDialog(null);
         router.refresh();
       } else {
         toast.error(result.error);
@@ -136,9 +166,16 @@ function DocumentRow({ doc, canDelete }: { doc: DocumentItem; canDelete: boolean
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
             {doc.name}
             {v && (
-              <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+              // The version badge doubles as a shortcut to the history
+              <button
+                type="button"
+                onClick={() => setDialog("history")}
+                aria-label={`Version history of ${doc.name}`}
+                title="Version history"
+                className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground outline-none hover:bg-muted-foreground/15 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 v{v.version_no}
-              </span>
+              </button>
             )}
           </p>
           {v ? (
@@ -169,20 +206,55 @@ function DocumentRow({ doc, canDelete }: { doc: DocumentItem; canDelete: boolean
             Download
           </a>
         )}
-        {canDelete && (
-          <Button variant="ghost" size="icon-sm" aria-label={`Delete ${doc.name}`} onClick={() => setConfirmOpen(true)}>
-            <Trash2 className="size-4" aria-hidden />
-          </Button>
-        )}
+
+        {/* ⋯ menu: the less frequent actions */}
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`More actions for ${doc.name}`} />}>
+            <MoreHorizontal className="size-4" aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            {canUpload && (
+              <DropdownMenuItem onClick={() => setDialog("version")}>
+                <Upload className="size-4" aria-hidden />
+                Upload new version
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={() => setDialog("history")}>
+              <History className="size-4" aria-hidden />
+              Version history
+            </DropdownMenuItem>
+            {canDelete && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onClick={() => setDialog("delete")}>
+                  <Trash2 className="size-4" aria-hidden />
+                  Delete
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
+      {/* ---- Dialogs (opened from the menu or the version badge) ---- */}
+      {canUpload && <UploadDialog tenderId={tenderId} doc={{ id: doc.id, name: doc.name }} {...dialogProps("version")} />}
+
+      <VersionHistory
+        doc={{ id: doc.id, name: doc.name }}
+        versions={doc.versions}
+        currentId={v?.id ?? null}
+        canRestore={canUpload}
+        {...dialogProps("history")}
+      />
+
       {canDelete && (
-        <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <Dialog {...dialogProps("delete")}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>Delete {doc.name}?</DialogTitle>
               <DialogDescription>
-                The document and all its versions will be permanently removed. This can&apos;t be undone.
+                The document and all {doc.versions.length > 1 ? `${doc.versions.length} versions` : "its versions"} will be
+                permanently removed. This can&apos;t be undone.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
