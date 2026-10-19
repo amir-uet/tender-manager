@@ -6,6 +6,10 @@
 //
 //  The sentences are built on the server (lib/activity.ts); this
 //  component only shows them and filters them.
+//
+//  Used on a tender's Activity tab (Step 5.2) and on the Activity page
+//  for all tenders (Step 5.3), where `tenders` adds a line saying which
+//  tender each change belongs to.
 // =====================================================================
 "use client";
 
@@ -32,9 +36,11 @@ type Props = {
   dayLabels: Record<string, string>;  // "2026-10-19" → "Today" (made on the server)
   truncated?: boolean;                // only the latest N changes were loaded
   limit?: number;
+  // All-tenders page: tender id → reference and title
+  tenders?: Record<string, { reference_no: string; title: string }>;
 };
 
-export function ActivityFeed({ items, dayLabels, truncated, limit }: Props) {
+export function ActivityFeed({ items, dayLabels, truncated, limit, tenders }: Props) {
   const [filter, setFilter] = useState<"all" | ActivityKind>("all");
 
   const count = (k: "all" | ActivityKind) => (k === "all" ? items.length : items.filter((i) => i.kind === k).length);
@@ -83,7 +89,12 @@ export function ActivityFeed({ items, dayLabels, truncated, limit }: Props) {
             </h3>
             <ol className="space-y-5">
               {group.items.map((item, i) => (
-                <FeedRow key={item.key} item={item} last={i === group.items.length - 1} />
+                <FeedRow
+                  key={item.key}
+                  item={item}
+                  last={i === group.items.length - 1}
+                  tender={tenders && item.tenderId ? { id: item.tenderId, ...tenders[item.tenderId] } : undefined}
+                />
               ))}
             </ol>
           </section>
@@ -97,7 +108,9 @@ export function ActivityFeed({ items, dayLabels, truncated, limit }: Props) {
   );
 }
 
-function FeedRow({ item, last }: { item: FeedItem; last: boolean }) {
+type TenderLine = { id: string; reference_no?: string; title?: string };
+
+function FeedRow({ item, last, tender }: { item: FeedItem; last: boolean; tender?: TenderLine }) {
   const Icon = KIND_ICONS[item.kind];
   const target = item.status ? (
     <StatusBadge status={item.status} className="align-middle" />
@@ -146,6 +159,17 @@ function FeedRow({ item, last }: { item: FeedItem; last: boolean }) {
 
         {item.quote && (
           <p className="mt-1.5 border-l-2 pl-3 text-sm break-words whitespace-pre-wrap text-foreground/80">{item.quote}</p>
+        )}
+
+        {/* All-tenders page: which tender this was on */}
+        {tender?.reference_no && (
+          <Link
+            href={`/tenders/${tender.id}?tab=activity`}
+            className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <span className="shrink-0 font-medium tabular-nums">{tender.reference_no}</span>
+            <span className="truncate">{tender.title}</span>
+          </Link>
         )}
       </div>
     </li>

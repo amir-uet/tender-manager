@@ -1,10 +1,11 @@
 // =====================================================================
-//  lib/activity-data.ts                    *** SERVER ONLY ***  Step 5.2
-//  Loads everything the Activity tab of ONE tender needs and turns it
-//  into feed items (see lib/activity.ts for the sentences).
+//  lib/activity-data.ts                    *** SERVER ONLY ***
+//  Loads activity and turns it into feed items (sentences are made in
+//  lib/activity.ts):
+//    loadTenderActivity()  the Activity tab of ONE tender     Step 5.2
+//    loadGlobalActivity()  the Activity page, ALL tenders      Step 5.3
 //
-//  Reads with the signed-in person's permissions (RLS). Everyone who
-//  can open the tender can read its activity.
+//  Reads with the signed-in person's permissions (RLS).
 // =====================================================================
 
 import "server-only";
@@ -80,9 +81,116 @@ export async function loadTenderActivity(supabase: Supabase, tenderId: string, c
     currency: () => currency,
   });
 
-  // Day headings, worked out once on the server ("Today", "Yesterday", date)
-  const now = new Date();
-  const dayLabels = Object.fromEntries([...new Set(items.map((i) => i.day))].map((d) => [d, dayLabel(d, now)]));
+  return { items, dayLabels: dayLabelsFor(items), truncated, limit: TENDER_ACTIVITY_LIMIT };
+}
 
-  return { items, dayLabels, truncated, limit: TENDER_ACTIVITY_LIMIT };
+// Day headings, worked out once on the server ("Today", "Yesterday", date)
+function dayLabelsFor(items: FeedItem[]): Record<string, string> {
+  const now = new Date();
+  return Object.fromEntries([...new Set(items.map((i) => i.day))].map((d) => [d, dayLabel(d, now)]));
+}
+
+// =====================================================================
+//  ALL TENDERS (Activity page, admins and managers)           Step 5.3
+//  One page = the latest 100 log rows. "Older activity" passes the id
+//  of the last row shown (?before=<id>) to load the next 100.
+// =====================================================================
+export const GLOBAL_ACTIVITY_PAGE = 100;
+
+type TenderRef = { id: string; reference_no: string; title: string; currency: string };
+
+export type GlobalFeedData = FeedData & {
+  tenders: Record<string, { reference_no: string; title: string }>; // for the "TND-… · title" line
+  olderCursor: number | null; // ?before= for the next page; null = no older activity
+};
+
+export async function loadGlobalActivity(supabase: Supabase, before: number | null): Promise<GlobalFeedData> {
+  // Paging: status changes are kept to the same time window as the log
+  // rows on this page. The upper end is the time of the row we page from.
+  let until: string | null = null;
+  if (before) {
+    const { data } = await supabase.from("activity_log").select("created_at").eq("id", before).maybeSingle();
+    until = (data?.created_at as string | undefined) ?? null;
+  }
+
+  // 1. The log page, newest first, each row with its tender.
+  //    Rows WITHOUT a tender are side effects of deleting a whole tender
+  //    (its tasks, documents... deleted with it) — only the "deleted the
+  //    tender" line itself is kept.
+  let logQuery = supabase
+    .from("activity_log")
+    .select(
+      `id, tender_id, action, entity_type, entity_id, details, created_at,
+       actor:profiles!activity_log_actor_id_fkey(full_name, email),
+       tender:tenders!activity_log_tender_id_fkey(id, reference_no, title, currency)`
+    )
+    .or("tender_id.not.is.null,entity_type.eq.tender")
+    .order("id", { ascending: false })
+    .limit(GLOBAL_ACTIVITY_PAGE);
+  if (before) logQuery = logQuery.lt("id", before);
+  const { data: logData } = await logQuery;
+
+  type GlobalRow = ActivityRow & { tender: TenderRef | null };
+  const raw = (logData ?? []) as unknown as GlobalRow[];
+  const log = raw.filter((r) => r.tender_id || r.entity_type === "tender");
+  const hasMore = raw.length === GLOBAL_ACTIVITY_PAGE;
+  const oldest = hasMore ? raw[raw.length - 1].created_at : null;
+
+  // 2. Status changes in the same window, and the current names of the
+  //    tasks / documents / comments this page mentions
+  const idsOf = (type: string) => [...new Set(log.filter((r) => r.entity_type === type && r.entity_id).map((r) => r.entity_id as string))];
+  const taskIds = idsOf("task");
+  const versionIds = idsOf("document_version");
+  const commentIds = idsOf("comment");
+  const none = Promise.resolve({ data: [] as Record<string, unknown>[] });
+
+  let statusQuery = supabase
+    .from("tender_status_history")
+    .select(
+      `id, tender_id, from_status, to_status, note, changed_at,
+       changed_by:profiles!tender_status_history_changed_by_fkey(full_name, email),
+       tender:tenders!tender_status_history_tender_id_fkey(id, reference_no, title, currency)`
+    )
+    .order("changed_at", { ascending: false })
+    .limit(GLOBAL_ACTIVITY_PAGE);
+  if (oldest) statusQuery = statusQuery.gte("changed_at", oldest);
+  if (until) statusQuery = statusQuery.lt("changed_at", until);
+
+  const [{ data: statusData }, { data: tasks }, { data: versions }, { data: comments }, { data: people }] = await Promise.all([
+    statusQuery,
+    taskIds.length ? supabase.from("tasks").select("id, title").in("id", taskIds) : none,
+    versionIds.length ? supabase.from("document_versions").select("id, document_id, version_no, change_note").in("id", versionIds) : none,
+    commentIds.length ? supabase.from("comments").select("id").in("id", commentIds) : none,
+    supabase.from("profiles").select("id, full_name, email"),
+  ]);
+
+  type VersionRow = { id: string; document_id: string; version_no: number; change_note: string | null };
+  const versionRows = (versions ?? []) as unknown as VersionRow[];
+  const docIds = [...new Set([...idsOf("document"), ...versionRows.map((v) => v.document_id)])];
+  const { data: documents } = docIds.length ? await supabase.from("documents").select("id, name").in("id", docIds) : { data: [] };
+
+  type GlobalStatusRow = StatusRow & { tender: TenderRef | null };
+  const status = (statusData ?? []) as unknown as GlobalStatusRow[];
+
+  // Tender names and currencies, from the rows themselves
+  const tenderRefs = new Map<string, TenderRef>();
+  for (const r of [...log, ...status]) if (r.tender) tenderRefs.set(r.tender.id, r.tender);
+
+  const items = buildFeed(log, status, {
+    tasks: new Map((tasks ?? []).map((t) => [t.id as string, t.title as string])),
+    documents: new Map((documents ?? []).map((d) => [d.id as string, d.name as string])),
+    versions: new Map(versionRows.map((v) => [v.id, v])),
+    comments: new Set((comments ?? []).map((c) => c.id as string)),
+    people: new Map((people ?? []).map((p) => [p.id as string, (p.full_name as string) || (p.email as string)])),
+    currency: (tenderId) => (tenderId && tenderRefs.get(tenderId)?.currency) || "EUR",
+  });
+
+  return {
+    items,
+    dayLabels: dayLabelsFor(items),
+    truncated: false, // paging instead (see olderCursor)
+    limit: GLOBAL_ACTIVITY_PAGE,
+    tenders: Object.fromEntries([...tenderRefs].map(([id, t]) => [id, { reference_no: t.reference_no, title: t.title }])),
+    olderCursor: hasMore ? raw[raw.length - 1].id : null,
+  };
 }

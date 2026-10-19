@@ -11,6 +11,7 @@
 
 import {
   FileText,
+  History,
   LayoutDashboard,
   ListChecks,
   Users,
@@ -31,6 +32,8 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, section: "main" },
   { label: "Tenders",   href: "/tenders",   icon: FileText,        section: "main" },
   { label: "My tasks",  shortLabel: "Tasks", href: "/tasks", icon: ListChecks, section: "main" },
+  // Step 5.3: every change across all tenders
+  { label: "Activity",  href: "/activity",  icon: History, section: "admin", roles: ["admin", "manager"] },
   { label: "Users",     href: "/admin/users", icon: Users, section: "admin", roles: ["admin"] },
 ];
 
