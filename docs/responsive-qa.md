@@ -14,19 +14,22 @@ Every page was opened at four screen sizes, signed out and signed in as an admin
 | Desktop | 1440 px | normal desktop screen |
 
 **Pages:**
+
 - Sign in, Forgot password, Privacy notice
 - Dashboard, Tenders (Open / All), New tender, Edit tender
 - Tender detail, with all 5 tabs
-- My tasks, Search, Activity, Notifications, Profile
+- My tasks, Search, Activity, Profile
 - Admin: Users, Settings and Audit log
 
 **Dialogs and menus:**
+
 - Tenders list: Filters, Export
 - Tender: Change status, Export, Add task, Upload document
 - Header: notification bell, account menu
 - Users: Invite, Deactivate
 
 **Each check looks for:**
+
 1. The page scrolling sideways.
 2. Anything sticking out of the screen.
 3. Boxes that hide content off to the right, for example table columns.
