@@ -11,11 +11,16 @@
 //    Pipeline     estimated value of everything still in play
 //                 (open + submitted), per currency
 //
+//  CHART DATA (Step 6.2, bottom of this file)
+//    stageCounts()      open bids per stage, Identified → Submitted
+//    outcomesByMonth()  won / lost per month, last 12 months
+//    valueByClient()    value in play per client, main currency
+//
 //  "Today" is always the company's date (NEXT_PUBLIC_APP_TIMEZONE).
 // =====================================================================
 
 import { APP_LOCALE } from "@/lib/config";
-import { isOpenStatus, type TenderStatus } from "@/lib/tenders";
+import { isOpenStatus, STATUS_LABELS, type TenderStatus } from "@/lib/tenders";
 
 // ---------------------------------------------------------------------
 // Period filter (applies to Won, Lost and Win rate)
@@ -156,4 +161,129 @@ export function formatCompactMoney(value: number, currency: string): string {
 // 0.6667 → "67%"
 export function formatPercent(ratio: number): string {
   return `${Math.round(ratio * 100)}%`;
+}
+
+// =====================================================================
+//  CHART DATA                                                 Step 6.2
+// =====================================================================
+
+// ---------------------------------------------------------------------
+// 1. Open bids by stage (a snapshot of right now)
+// ---------------------------------------------------------------------
+export const PIPELINE_STAGES: TenderStatus[] = ["identified", "qualifying", "in_progress", "under_review", "submitted"];
+
+export type StageRow = { status: TenderStatus; label: string; count: number; value: Money[] };
+
+export function stageCounts(tenders: DashTender[], mainCurrency: string): StageRow[] {
+  return PIPELINE_STAGES.map((status) => {
+    const inStage = tenders.filter((t) => t.status === status);
+    return { status, label: STATUS_LABELS[status], count: inStage.length, value: sumByCurrency(inStage, mainCurrency) };
+  });
+}
+
+// ---------------------------------------------------------------------
+// 2. Won and lost per month, the last `months` months up to today's
+//    month. `inPeriod` marks the months inside the chosen period, so
+//    the chart can shade them.
+// ---------------------------------------------------------------------
+export type MonthRow = {
+  key: string;       // "2026-10"
+  short: string;     // "Oct"  (or "Jan 26" for January, so years are clear)
+  long: string;      // "October 2026"
+  won: number;
+  lost: number;
+  wonValue: number;  // main currency only (for the tooltip)
+  inPeriod: boolean;
+};
+
+export function outcomesByMonth(
+  tenders: DashTender[],
+  opts: { today: string; from: string | null; mainCurrency: string; months?: number }
+): MonthRow[] {
+  const count = opts.months ?? 12;
+  const [y, m] = opts.today.split("-").map(Number);
+  const rows: MonthRow[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    // Month i months before today's month
+    const total = y * 12 + (m - 1) - i;
+    const yy = Math.floor(total / 12);
+    const mm = (total % 12) + 1;
+    const key = `${yy}-${String(mm).padStart(2, "0")}`;
+    const monthName = MONTHS[mm - 1];
+    rows.push({
+      key,
+      short: mm === 1 ? `Jan ${String(yy).slice(2)}` : monthName.slice(0, 3),
+      long: `${monthName} ${yy}`,
+      won: 0,
+      lost: 0,
+      wonValue: 0,
+      // A month is "in the period" if it ends on/after the period start
+      inPeriod: opts.from === null || key >= opts.from.slice(0, 7),
+    });
+  }
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  for (const t of tenders) {
+    if (!t.outcome_date || (t.status !== "won" && t.status !== "lost")) continue;
+    const row = byKey.get(t.outcome_date.slice(0, 7));
+    if (!row) continue; // older than the window
+    if (t.status === "won") {
+      row.won++;
+      if (t.currency === opts.mainCurrency && t.estimated_value !== null) row.wonValue += Number(t.estimated_value);
+    } else {
+      row.lost++;
+    }
+  }
+  return rows;
+}
+
+// ---------------------------------------------------------------------
+// 3. Value in play (open + submitted) per client, main currency only.
+//    Top `top` clients; the rest are added up as "Other clients".
+// ---------------------------------------------------------------------
+export type ClientRow = { client: string; value: number; tenders: number; other?: boolean };
+
+export function valueByClient(
+  tenders: (DashTender & { client_name: string })[],
+  opts: { mainCurrency: string; top?: number }
+): { rows: ClientRow[]; leftOut: number } {
+  const inPlay = tenders.filter((t) => isOpenStatus(t.status) || t.status === "submitted");
+  const totals = new Map<string, ClientRow>();
+  let leftOut = 0; // in play, but in another currency or without a value
+  for (const t of inPlay) {
+    if (t.currency !== opts.mainCurrency || t.estimated_value === null || t.estimated_value === undefined) {
+      leftOut++;
+      continue;
+    }
+    const name = t.client_name.trim() || "No client";
+    const row = totals.get(name) ?? { client: name, value: 0, tenders: 0 };
+    row.value += Number(t.estimated_value);
+    row.tenders++;
+    totals.set(name, row);
+  }
+  const sorted = [...totals.values()].sort((a, b) => b.value - a.value || a.client.localeCompare(b.client));
+  const top = opts.top ?? 6;
+  if (sorted.length <= top) return { rows: sorted, leftOut };
+  // Keep `top - 1` named clients so "Other" fits in the same space
+  const named = sorted.slice(0, top - 1);
+  const rest = sorted.slice(top - 1);
+  const other: ClientRow = {
+    client: `${rest.length} other clients`,
+    value: rest.reduce((s, r) => s + r.value, 0),
+    tenders: rest.reduce((s, r) => s + r.tenders, 0),
+    other: true,
+  };
+  return { rows: [...named, other], leftOut };
+}
+
+// ---------------------------------------------------------------------
+// Axis helper: whole-number ticks from 0 that cover `max`
+//   max 0 → [0, 1]   max 3 → [0,1,2,3]   max 9 → [0,3,6,9]
+// ---------------------------------------------------------------------
+export function countTicks(max: number): number[] {
+  if (max <= 0) return [0, 1];
+  if (max <= 4) return Array.from({ length: max + 1 }, (_, i) => i);
+  const step = Math.ceil(max / 4);
+  const ticks: number[] = [];
+  for (let v = 0; v < max + step; v += step) ticks.push(v);
+  return ticks;
 }

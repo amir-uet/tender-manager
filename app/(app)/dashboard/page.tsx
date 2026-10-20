@@ -1,14 +1,15 @@
 // =====================================================================
-//  app/(app)/dashboard/page.tsx         URL: /dashboard        Step 6.1
+//  app/(app)/dashboard/page.tsx         URL: /dashboard   Steps 6.1–6.2
 //  How the bids are going, at a glance:
 //
 //    [Period ▾] [Owner ▾]
 //    Open · Submitted · Won · Lost · Win rate · Pipeline value
+//    Won and lost per month (chart)        Open bids by stage (chart)
 //    Upcoming deadlines (14 days)          My open tasks
-//    Latest changes
+//    Latest changes                        Value in play by client (chart)
 //
 //  The numbers are explained in lib/dashboard.ts. Every tile links to
-//  the matching tender list. Charts are added in Step 6.2.
+//  the matching tender list. Every chart has a Table view.
 // =====================================================================
 
 import type { Metadata } from "next";
@@ -22,6 +23,7 @@ import { DashboardFilters } from "@/components/dashboard/dashboard-filters";
 import { DeadlineList } from "@/components/dashboard/deadline-list";
 import { MyTasksWidget } from "@/components/dashboard/my-tasks-widget";
 import { ActivityFeed } from "@/components/activity/activity-feed";
+import { ClientCard, OutcomeCard, StageCard } from "@/components/dashboard/dashboard-charts";
 import { loadDashboard } from "@/lib/dashboard-data";
 import {
   computeKpis,
@@ -29,8 +31,12 @@ import {
   formatCompactMoney,
   formatPercent,
   isPeriod,
+  outcomesByMonth,
+  PERIODS,
   periodRange,
+  stageCounts,
   upcomingDeadlines,
+  valueByClient,
 } from "@/lib/dashboard";
 import { dayKey } from "@/lib/activity";
 
@@ -57,6 +63,17 @@ export default async function DashboardPage({ searchParams }: Props) {
   // Money: main currency big, other currencies small underneath
   const [mainPipeline, ...otherPipeline] = k.pipeline;
   const wonMoney = k.wonValue.map((m) => formatCompactMoney(m.value, m.currency)).join(" + ");
+
+  // Chart data (Step 6.2)
+  const cur = data.mainCurrency;
+  const months = outcomesByMonth(data.tenders, { today, from: range.from, mainCurrency: cur });
+  const firstMonth = months[0].key;
+  const otherCurrencyWins = data.tenders.some(
+    (t) => t.status === "won" && t.currency !== cur && !!t.outcome_date && t.outcome_date.slice(0, 7) >= firstMonth
+  );
+  const stages = stageCounts(data.tenders, cur);
+  const clients = valueByClient(data.tenders, { mainCurrency: cur, top: 6 });
+  const periodLabel = PERIODS.find((p) => p.key === period)?.label ?? "";
 
   const firstName = me.full_name.split(" ")[0] || "there";
   const canSeeAllActivity = me.role === "admin" || me.role === "manager";
@@ -104,6 +121,18 @@ export default async function DashboardPage({ searchParams }: Props) {
         />
       </section>
 
+      {/* ---------- Charts (Step 6.2) ---------- */}
+      <div className="mb-6 grid gap-6 lg:grid-cols-3">
+        <OutcomeCard
+          className="lg:col-span-2"
+          months={months}
+          currency={cur}
+          periodLabel={periodLabel}
+          otherCurrencyWins={otherCurrencyWins}
+        />
+        <StageCard stages={stages} />
+      </div>
+
       {/* ---------- Lists ---------- */}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -131,14 +160,17 @@ export default async function DashboardPage({ searchParams }: Props) {
           </Panel>
         </div>
 
-        <Panel
-          title="My open tasks"
-          description={data.myTaskCount === 0 ? "All done" : `${data.myTaskCount} open ${data.myTaskCount === 1 ? "task" : "tasks"}`}
-          footer={<FooterLink href="/tasks">My tasks</FooterLink>}
-          className="self-start"
-        >
-          <MyTasksWidget tasks={data.myTasks} today={today} />
-        </Panel>
+        <div className="space-y-6 self-start">
+          <Panel
+            title="My open tasks"
+            description={data.myTaskCount === 0 ? "All done" : `${data.myTaskCount} open ${data.myTaskCount === 1 ? "task" : "tasks"}`}
+            footer={<FooterLink href="/tasks">My tasks</FooterLink>}
+          >
+            <MyTasksWidget tasks={data.myTasks} today={today} />
+          </Panel>
+
+          <ClientCard clients={clients.rows} leftOut={clients.leftOut} currency={cur} />
+        </div>
       </div>
     </>
   );
