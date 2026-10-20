@@ -7,27 +7,26 @@
 //    scope=all             every open task (who is doing what)
 //
 //  Tasks on archived tenders are left out.
+//
+//  Step 7.5: loading and grouping moved to lib/my-tasks.ts (shared with
+//  the Excel export), and an "Export" button downloads exactly this list.
 // =====================================================================
 
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Download } from "lucide-react";
 import { cn } from "cn";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
-import { MyTaskList, type MyTask, type TaskGroup } from "@/components/tasks/my-task-list";
-import { daysBetween } from "@/components/tasks/due-label";
+import { MyTaskList, type TaskGroup } from "@/components/tasks/my-task-list";
 import { todayIso } from "@/lib/dates";
+import { loadMyTasks, TASK_GROUPS, taskGroupKey } from "@/lib/my-tasks";
 
 export const metadata: Metadata = { title: "My tasks" };
 
 type Props = { searchParams: Promise<{ scope?: string }> };
-
-// Columns + the tender each task belongs to. tasks links to profiles
-// twice (assignee, creator), so the assignee link is named.
-const SELECT = `id, title, due_date, priority, status, completed_at, assignee_id,
-  assignee:profiles!tasks_assignee_id_fkey(id, full_name, email),
-  tender:tenders!tasks_tender_id_fkey(id, reference_no, title, archived_at)`;
 
 export default async function MyTasksPage({ searchParams }: Props) {
   const me = await requireProfile();
@@ -35,46 +34,13 @@ export default async function MyTasksPage({ searchParams }: Props) {
   const today = todayIso();
   const supabase = await createClient();
 
-  // Completed in the last 14 days (shown folded at the bottom)
-  const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
-
-  let openQuery = supabase.from("tasks").select(SELECT).eq("status", "open");
-  let doneQuery = supabase.from("tasks").select(SELECT).eq("status", "done").gte("completed_at", since);
-  if (scope === "mine") {
-    openQuery = openQuery.eq("assignee_id", me.id);
-    doneQuery = doneQuery.eq("assignee_id", me.id);
-  }
-
-  const [{ data: openRows, error }, { data: doneRows }] = await Promise.all([
-    openQuery.order("due_date", { ascending: true, nullsFirst: false }).order("created_at").limit(500),
-    doneQuery.order("completed_at", { ascending: false }).limit(100),
-  ]);
-
-  // Drop tasks whose tender was archived
-  type Row = MyTask & { tender: (MyTask["tender"] & { archived_at: string | null }) | null };
-  const live = (rows: unknown) => ((rows ?? []) as Row[]).filter((t) => t.tender && !t.tender.archived_at);
-  const open = live(openRows);
-  const done = live(doneRows);
+  // Open tasks + those completed in the last 14 days (lib/my-tasks.ts)
+  const { open, done, error } = await loadMyTasks(supabase, { scope, meId: me.id });
 
   // ---- Group open tasks by due date ----
-  const groups: TaskGroup[] = [
-    { key: "overdue", title: "Overdue", tasks: [], urgent: true },
-    { key: "today", title: "Today", tasks: [] },
-    { key: "week", title: "Next 7 days", tasks: [] },
-    { key: "later", title: "Later", tasks: [] },
-    { key: "none", title: "No due date", tasks: [] },
-  ];
+  const groups: TaskGroup[] = TASK_GROUPS.map((g) => ({ ...g, tasks: [] }));
   const byKey = Object.fromEntries(groups.map((g) => [g.key, g]));
-  for (const t of open) {
-    if (!t.due_date) byKey.none.tasks.push(t);
-    else {
-      const days = daysBetween(today, t.due_date);
-      if (days < 0) byKey.overdue.tasks.push(t);
-      else if (days === 0) byKey.today.tasks.push(t);
-      else if (days <= 7) byKey.week.tasks.push(t);
-      else byKey.later.tasks.push(t);
-    }
-  }
+  for (const t of open) byKey[taskGroupKey(t.due_date, today)].tasks.push(t);
 
   const overdue = byKey.overdue.tasks.length;
   const description =
@@ -82,9 +48,30 @@ export default async function MyTasksPage({ searchParams }: Props) {
       ? scope === "mine" ? "Nothing open. Well done." : "No open tasks on any tender."
       : `${open.length} open${overdue > 0 ? `, ${overdue} overdue` : ""}`;
 
+  // Excel file of exactly this list (Step 7.5)
+  const exportHref = scope === "all" ? "/api/export/tasks?scope=all" : "/api/export/tasks";
+
   return (
     <>
-      <PageHeader title="My tasks" description={description} />
+      <PageHeader
+        title="My tasks"
+        description={description}
+        actions={
+          open.length + done.length > 0 ? (
+            // A plain link: the browser saves the file the server sends
+            <a
+              href={exportHref}
+              download
+              aria-label="Export these tasks to Excel"
+              title="Export these tasks to Excel"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              <Download className="size-4" aria-hidden />
+              Export
+            </a>
+          ) : undefined
+        }
+      />
 
       {/* Mine / Everyone switch (plain links, so it can be bookmarked) */}
       <nav aria-label="Whose tasks" className="mb-6">
