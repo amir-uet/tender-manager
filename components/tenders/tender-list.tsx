@@ -4,6 +4,14 @@
 //    - Desktop (md and up): a table
 //    - Phones: one card per tender, the whole card is a link
 //  Pure display: the page fetches the rows and passes them in.
+//
+//  STEP 9.1 CHANGE: the table now fits a 1024 px laptop (with sidebar)
+//  and a 768 px tablet without hiding columns off to the right:
+//    • the Tender column takes the space that's left and shortens long
+//      titles with "…" (w-full + max-w-0 is the usual table trick)
+//    • below 1280 px (xl) the Owner column shows just the initials;
+//      the full name is still read out by screen readers and shown when
+//      you hover the initials
 // =====================================================================
 
 import Link from "next/link";
@@ -52,7 +60,7 @@ export function TenderList({ tenders }: { tenders: TenderListItem[] }) {
           <TableBody>
             {tenders.map((t) => (
               <TableRow key={t.id} className="hover:bg-muted/40">
-                <TableCell className="max-w-md py-3 pl-4">
+                <TableCell className="w-full max-w-0 py-3 pl-4">
                   <Link
                     href={`/tenders/${t.id}`}
                     className="block truncate font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
@@ -117,18 +125,28 @@ function TenderMeta({ tender }: { tender: TenderListItem }) {
   );
 }
 
-// Small avatar + name of the tender owner
+// Small avatar + name of the tender owner.
+// Step 9.1: below xl (1280 px) only the initials show; the name stays
+// available to screen readers (sr-only) and as a hover tooltip (title).
 function Owner({ owner }: { owner: TenderListItem["owner"] }) {
-  if (!owner) return <span className="text-sm text-muted-foreground">Unassigned</span>;
+  if (!owner) {
+    return (
+      <span className="text-sm text-muted-foreground">
+        <span className="xl:hidden" aria-hidden>—</span>
+        <span className="sr-only xl:not-sr-only">Unassigned</span>
+      </span>
+    );
+  }
+  const name = owner.full_name || owner.email;
   return (
-    <span className="flex min-w-0 items-center gap-2">
+    <span className="flex min-w-0 items-center gap-2" title={name}>
       <span
         aria-hidden
         className="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground"
       >
         {getInitials(owner.full_name, owner.email)}
       </span>
-      <span className="truncate text-sm">{owner.full_name || owner.email}</span>
+      <span className="sr-only text-sm xl:not-sr-only xl:truncate">{name}</span>
     </span>
   );
 }

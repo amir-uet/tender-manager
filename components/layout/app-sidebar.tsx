@@ -1,7 +1,10 @@
 // =====================================================================
 //  components/layout/app-sidebar.tsx
-//  Left-hand navigation, DESKTOP ONLY (hidden below the md breakpoint,
-//  where the bottom bar in mobile-nav.tsx takes over).
+//  Left-hand navigation, DESKTOP ONLY (hidden below the lg breakpoint,
+//  1024 px, where the bottom bar in mobile-nav.tsx takes over).
+//
+//  STEP 9.1 CHANGE: starts at lg instead of md. On a 768 px tablet the
+//  240 px sidebar left too little room for page titles and tables.
 //
 //  Client Component because it reads the current URL (usePathname) to
 //  highlight the active page.
@@ -21,7 +24,7 @@ export function AppSidebar({ role }: { role: UserRole }) {
   const adminItems = items.filter((i) => i.section === "admin");
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
       {/* App name, same height as the top header so the lines meet */}
       <div className="flex h-14 shrink-0 items-center border-b border-sidebar-border px-5">
         <Link href="/dashboard" className="text-[15px] font-semibold tracking-tight">

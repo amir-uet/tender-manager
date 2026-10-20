@@ -8,6 +8,8 @@
 //
 //  STEP 3.3 CHANGE: added the notification bell.
 //  STEP 6.4 CHANGE: added the search box / search button.
+//  STEP 9.1 CHANGE: the app name shows up to 1024 px (lg), because the
+//  sidebar now starts there (tablets have no sidebar).
 // =====================================================================
 
 import Link from "next/link";
@@ -19,7 +21,7 @@ import type { Profile } from "@/lib/roles";
 export function AppHeader({ profile, unreadCount }: { profile: Profile; unreadCount: number }) {
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:px-8">
-      <Link href="/dashboard" className="text-[15px] font-semibold tracking-tight md:hidden">
+      <Link href="/dashboard" className="text-[15px] font-semibold tracking-tight lg:hidden">
         Tender Manager
       </Link>
 

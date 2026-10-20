@@ -6,6 +6,8 @@
 //
 //  Each task links to its tender and can be ticked off here directly
 //  (if you're allowed to: your own tasks, or any task for managers).
+//
+//  STEP 9.1 CHANGE: the tick box has a finger-sized (40 px) tap area.
 // =====================================================================
 "use client";
 
@@ -106,14 +108,18 @@ function Row({ task, canTick, showAssignee, today }: { task: MyTask; canTick: bo
 
   return (
     <li className={cn("flex gap-3 px-4 py-3", isPending && "opacity-60")}>
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={!canTick || isPending}
-        onChange={(e) => toggle(e.target.checked)}
-        aria-label={checked ? `Reopen "${task.title}"` : `Complete "${task.title}"`}
-        className="mt-0.5 size-4 shrink-0 accent-primary disabled:cursor-not-allowed"
-      />
+      {/* Step 9.1: the label gives the small box a finger-sized tap area
+          (40 px) without moving it: -m-3 cancels the p-3 around it */}
+      <label className="-m-3 flex shrink-0 cursor-pointer self-start p-3 has-disabled:cursor-not-allowed">
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={!canTick || isPending}
+          onChange={(e) => toggle(e.target.checked)}
+          aria-label={checked ? `Reopen "${task.title}"` : `Complete "${task.title}"`}
+          className="mt-0.5 size-4 shrink-0 accent-primary disabled:cursor-not-allowed"
+        />
+      </label>
       <div className="min-w-0 flex-1">
         <p className={cn("text-sm font-medium", checked && "text-muted-foreground line-through")}>
           {task.title}

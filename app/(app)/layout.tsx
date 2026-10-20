@@ -49,15 +49,18 @@ export default async function AppLayout({
         <AppSidebar role={profile.role} />
       </div>
 
-      {/* md:pl-60 leaves room for the 240px fixed sidebar on desktop
-          (not needed on paper: the sidebar isn't printed) */}
-      <div className="flex min-h-dvh flex-col md:pl-60 print:min-h-0 print:pl-0">
+      {/* lg:pl-60 leaves room for the 240px fixed sidebar on desktop
+          (not needed on paper: the sidebar isn't printed).
+          Step 9.1: the sidebar starts at 1024 px (lg) instead of 768 px
+          (md); tablets get the full width + the bottom bar instead. */}
+      <div className="flex min-h-dvh flex-col lg:pl-60 print:min-h-0 print:pl-0">
         <div className="contents print:hidden">
           <AppHeader profile={profile} unreadCount={unreadCount ?? 0} />
         </div>
 
-        {/* pb-24 on phones so content is not hidden behind the bottom bar */}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-24 md:px-8 md:pb-10 print:max-w-none print:p-0">
+        {/* pb-24 on phones and tablets so content is not hidden behind
+            the bottom bar (Step 9.1: up to lg, like the bar itself) */}
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-24 md:px-8 lg:pb-10 print:max-w-none print:p-0">
           {children}
         </main>
       </div>

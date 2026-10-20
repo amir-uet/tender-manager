@@ -5,10 +5,13 @@
 //
 //  STEP 3.1: optional counts next to a tab label (e.g. open tasks).
 //  STEP 5.1: new "Comments" tab.
+//  STEP 9.1: on phones the row scrolls sideways and keeps the active tab
+//  in view (components/layout/scroll-strip.tsx).
 // =====================================================================
 
 import Link from "next/link";
 import { cn } from "cn";
+import { ScrollStrip } from "@/components/layout/scroll-strip";
 
 export const TENDER_TABS = [
   { key: "overview", label: "Overview" },
@@ -34,7 +37,7 @@ export function TenderTabs({
   counts?: Partial<Record<TenderTab, number>>;
 }) {
   return (
-    <nav aria-label="Tender sections" className="-mx-4 mb-6 overflow-x-auto border-b px-4 md:mx-0 md:px-0">
+    <ScrollStrip label="Tender sections" activeKey={active} className="-mx-4 mb-6 overflow-x-auto border-b px-4 md:mx-0 md:px-0">
       <ul className="flex w-max gap-6">
         {TENDER_TABS.map((tab) => {
           const isActive = tab.key === active;
@@ -63,6 +66,6 @@ export function TenderTabs({
           );
         })}
       </ul>
-    </nav>
+    </ScrollStrip>
   );
 }

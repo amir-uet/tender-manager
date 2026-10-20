@@ -10,6 +10,9 @@
 //    ⋯ menu     Upload new version   (people who can edit)   (Step 4.2)
 //               Version history      (everyone)              (Step 4.2)
 //               Delete               (managers and admins)
+//
+//  STEP 9.1 CHANGE: the version badge (v1, v2…) is at least 24 px, so
+//  it can be tapped on a phone.
 // =====================================================================
 "use client";
 
@@ -172,7 +175,8 @@ function DocumentRow({ tenderId, doc, canUpload, canDelete }: RowProps) {
                 onClick={() => setDialog("history")}
                 aria-label={`Version history of ${doc.name}`}
                 title="Version history"
-                className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground outline-none hover:bg-muted-foreground/15 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                // Step 9.1: at least 24 × 24 px, so it can be tapped
+                className="inline-flex min-h-6 min-w-7 items-center justify-center rounded bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground outline-none hover:bg-muted-foreground/15 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 v{v.version_no}
               </button>

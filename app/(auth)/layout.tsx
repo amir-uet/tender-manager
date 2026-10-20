@@ -23,7 +23,7 @@ export default function AuthLayout({
       <footer>
         <Link
           href="/privacy"
-          className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          className="inline-block px-2 py-2 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
           Privacy notice
         </Link>

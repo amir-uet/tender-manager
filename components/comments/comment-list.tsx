@@ -11,12 +11,16 @@
 //
 //  Each comment has an anchor (#comment-<id>) so links in emails jump
 //  straight to it; the linked comment is lightly highlighted.
+//
+//  STEP 9.1 CHANGE: Reply / Edit / Delete are 32 px tall buttons, so
+//  they are easy to tap on a phone.
 // =====================================================================
 "use client";
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -64,6 +68,10 @@ type Ctx = {
   mentionable: MentionPerson[];        // everyone except me
   nameOf: (id: string) => string | null;
 };
+
+// Reply / Edit / Delete under each comment (Step 9.1: 32 px tall)
+const ACTION_BUTTON =
+  "inline-flex min-h-8 items-center rounded-md px-2 outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 export function CommentList({ tenderId, comments, people, me, now }: Props) {
   const canComment = me.role !== "viewer";
@@ -239,19 +247,21 @@ function CommentView({
             </div>
 
             {(ctx.canComment || canEdit || canDelete) && (
-              <div className="mt-1.5 flex gap-3 text-xs font-medium text-muted-foreground">
+              // Step 9.1: each action is a 32 px tall button (easy to tap on a
+              // phone); -ml-2 keeps the first word lined up with the text
+              <div className="mt-0.5 -ml-2 flex gap-1 text-xs font-medium text-muted-foreground">
                 {ctx.canComment && (
-                  <button type="button" onClick={onReply} className="hover:text-foreground">
+                  <button type="button" onClick={onReply} className={ACTION_BUTTON}>
                     Reply
                   </button>
                 )}
                 {canEdit && (
-                  <button type="button" onClick={() => setEditing(true)} className="hover:text-foreground">
+                  <button type="button" onClick={() => setEditing(true)} className={ACTION_BUTTON}>
                     Edit
                   </button>
                 )}
                 {canDelete && (
-                  <button type="button" onClick={() => setConfirmOpen(true)} className="hover:text-destructive">
+                  <button type="button" onClick={() => setConfirmOpen(true)} className={cn(ACTION_BUTTON, "hover:text-destructive")}>
                     Delete
                   </button>
                 )}

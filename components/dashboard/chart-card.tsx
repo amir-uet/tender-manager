@@ -4,6 +4,8 @@
 //  optional legend, and a Chart / Table switch. The Table view shows
 //  exactly the same numbers as plain text — for screen readers, for
 //  copying, and for anyone who prefers numbers to bars.
+//
+//  STEP 9.1 CHANGE: the Chart / Table switch is 28 px tall.
 // =====================================================================
 "use client";
 
@@ -40,7 +42,8 @@ export function ChartCard({ title, description, legend, footnote, chart, table, 
               aria-pressed={view === v}
               onClick={() => setView(v)}
               className={cn(
-                "rounded px-2 py-0.5 font-medium capitalize outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                // Step 9.1: 28 px tall, easy to tap
+                "inline-flex min-h-7 items-center rounded px-2.5 font-medium capitalize outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 view === v ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
               )}
             >

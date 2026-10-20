@@ -9,6 +9,8 @@
 //
 //  Business changes (tenders, tasks, documents, comments) are on the
 //  Activity page instead. Entries are kept for 2 years.
+//
+//  STEP 9.1 CHANGE: on phones the tab row keeps the active tab in view.
 // =====================================================================
 
 import type { Metadata } from "next";
@@ -20,6 +22,7 @@ import { createClient } from "@/lib/supabase/server";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { AuditPersonFilter } from "@/components/admin/audit-person-filter";
+import { ScrollStrip } from "@/components/layout/scroll-strip";
 import { loadAuditEvents, parseAuditFilters, type AuditFilters } from "@/lib/audit-data";
 import { AUDIT_CATEGORIES, auditWhat, auditWho, categoryOf, isAuditCategory, type AuditCategory } from "@/lib/audit-labels";
 import { dayKey, dayLabel } from "@/lib/activity";
@@ -95,7 +98,7 @@ export default async function AuditPage({ searchParams }: Props) {
 
       {/* Tabs + person filter */}
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <nav aria-label="Kind of entry" className="-mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 sm:mx-0 sm:w-auto sm:px-0">
+        <ScrollStrip label="Kind of entry" activeKey={filters.category ?? "all"} className="-mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 sm:mx-0 sm:w-auto sm:px-0">
           <ul className="flex w-max gap-1 rounded-lg bg-muted p-1">
             {tabs.map((t) => {
               const active = (t.key ?? null) === filters.category;
@@ -115,7 +118,7 @@ export default async function AuditPage({ searchParams }: Props) {
               );
             })}
           </ul>
-        </nav>
+        </ScrollStrip>
         <AuditPersonFilter
           people={personChoices}
           person={filters.person}

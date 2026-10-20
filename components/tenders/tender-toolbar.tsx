@@ -11,6 +11,10 @@
 //  Everything lives in the URL (/tenders?view=won&q=nordic&due=7d), so
 //  a filtered list can be bookmarked or shared. Switching tabs or
 //  searching keeps the filters.
+//
+//  STEP 9.1 CHANGE: on phones the search box gets its own row; filter
+//  chips and "Clear all" are 28 px tall; the active tab (Open, Won…)
+//  stays in view when the tab row scrolls sideways.
 // =====================================================================
 
 import Link from "next/link";
@@ -20,6 +24,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { TenderFilterPanel } from "@/components/tenders/tender-filter-panel";
 import { ExportMenu } from "@/components/tenders/export-menu";
 import { SavedFilters } from "@/components/tenders/saved-filters";
+import { ScrollStrip } from "@/components/layout/scroll-strip";
 import { TENDER_VIEWS, type TenderView } from "@/lib/tenders";
 import { EMPTY_FILTERS, filterChips, filterParams, tendersUrl, type TenderFilters } from "@/lib/tender-filters";
 import { normaliseSaved } from "@/lib/saved-filters";
@@ -54,8 +59,9 @@ export function TenderToolbar({ view, q, counts, filters, owners, clients, categ
   return (
     <div className="mb-4 space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        {/* Tabs scroll sideways on narrow phones instead of wrapping */}
-        <nav aria-label="Tender views" className="-mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 lg:mx-0 lg:mr-auto lg:w-auto lg:px-0">
+        {/* Tabs scroll sideways on narrow phones instead of wrapping;
+            Step 9.1: the active tab is kept in view (ScrollStrip) */}
+        <ScrollStrip label="Tender views" activeKey={view} className="-mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 lg:mx-0 lg:mr-auto lg:w-auto lg:px-0">
           <ul className="flex w-max gap-1 rounded-lg bg-muted p-1">
             {TENDER_VIEWS.map((v) => {
               const active = v.key === view;
@@ -78,11 +84,13 @@ export function TenderToolbar({ view, q, counts, filters, owners, clients, categ
               );
             })}
           </ul>
-        </nav>
+        </ScrollStrip>
 
         {/* Search: every word must appear in the title, client, reference or description */}
-        {/* lg:w-64 (Step 7.4): leaves room for the Export menu on one row */}
-        <form action="/tenders" method="get" role="search" className="relative min-w-0 flex-1 lg:w-64 lg:flex-none">
+        {/* lg:w-64 (Step 7.4): leaves room for the Export menu on one row.
+            Step 9.1: on phones the search box gets a whole row (w-full), so
+            it isn't squeezed; Filters and Export sit on the row below. */}
+        <form action="/tenders" method="get" role="search" className="relative w-full min-w-0 sm:w-auto sm:flex-1 lg:w-64 lg:flex-none">
           {view !== "open" && <input type="hidden" name="view" value={view} />}
           {/* Keep the active filters when searching */}
           {filterParams(filters).map(([k, v]) => (
@@ -129,7 +137,7 @@ export function TenderToolbar({ view, q, counts, filters, owners, clients, categ
               <Link
                 href={c.href}
                 aria-label={`Remove filter: ${c.label}`}
-                className="inline-flex items-center gap-1 rounded-full border bg-background py-0.5 pr-1.5 pl-2.5 text-xs text-foreground hover:border-primary/40"
+                className="inline-flex min-h-7 items-center gap-1 rounded-full border bg-background pr-2 pl-3 text-xs text-foreground hover:border-primary/40"
               >
                 {c.label}
                 <X className="size-3.5 text-muted-foreground" aria-hidden />
@@ -137,7 +145,7 @@ export function TenderToolbar({ view, q, counts, filters, owners, clients, categ
             </li>
           ))}
           <li>
-            <Link href={tendersUrl(view, q, EMPTY_FILTERS)} className="text-xs font-medium text-primary hover:underline">
+            <Link href={tendersUrl(view, q, EMPTY_FILTERS)} className="inline-flex min-h-7 items-center px-1 text-xs font-medium text-primary hover:underline">
               Clear all
             </Link>
           </li>

@@ -9,6 +9,8 @@
 //
 //  STEP 3.2: the due-date label moved to due-label.tsx (shared with the
 //  My tasks page).
+//
+//  STEP 9.1 CHANGE: the tick box has a finger-sized (40 px) tap area.
 // =====================================================================
 "use client";
 
@@ -155,14 +157,18 @@ function TaskRow({
 
   return (
     <li className={cn("flex gap-3 px-4 py-3", isPending && "opacity-60")}>
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={!canToggle || isPending}
-        onChange={(e) => toggle(e.target.checked)}
-        aria-label={checked ? `Reopen "${task.title}"` : `Complete "${task.title}"`}
-        className="mt-0.5 size-4 shrink-0 accent-primary disabled:cursor-not-allowed"
-      />
+      {/* Step 9.1: the label gives the small box a finger-sized tap area
+          (40 px) without moving it: -m-3 cancels the p-3 around it */}
+      <label className="-m-3 flex shrink-0 cursor-pointer self-start p-3 has-disabled:cursor-not-allowed">
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={!canToggle || isPending}
+          onChange={(e) => toggle(e.target.checked)}
+          aria-label={checked ? `Reopen "${task.title}"` : `Complete "${task.title}"`}
+          className="mt-0.5 size-4 shrink-0 accent-primary disabled:cursor-not-allowed"
+        />
+      </label>
 
       <div className="min-w-0 flex-1">
         <p className={cn("text-sm font-medium", checked && "text-muted-foreground line-through")}>

@@ -8,6 +8,8 @@
 //    • The one you're looking at is highlighted
 //    • ×                → deletes it (with "Undo" in the message)
 //    • Save these filters → asks for a name (same name = update)
+//
+//  STEP 9.1 CHANGE: pills are 28 px tall; the × has its own 28 px target.
 // =====================================================================
 "use client";
 
@@ -105,7 +107,8 @@ export function SavedFilters({ saved, currentHref, currentParams, summary }: Pro
               active ? "border-primary bg-primary text-primary-foreground" : "bg-background text-foreground hover:border-primary/40"
             )}
           >
-            <Link href={s.href} aria-current={active ? "true" : undefined} className="py-0.5 pl-2.5 pr-1 font-medium">
+            {/* Step 9.1: pill 28 px tall; the × is its own 28 × 28 px target */}
+            <Link href={s.href} aria-current={active ? "true" : undefined} className="flex min-h-7 items-center pl-3 pr-0.5 font-medium">
               {s.name}
             </Link>
             <button
@@ -113,7 +116,7 @@ export function SavedFilters({ saved, currentHref, currentParams, summary }: Pro
               disabled={isPending}
               onClick={() => remove(s.id)}
               aria-label={`Delete saved filter ${s.name}`}
-              className={cn("rounded-full p-0.5 pr-1.5", active ? "text-primary-foreground/80 hover:text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
+              className={cn("flex size-7 items-center justify-center rounded-full", active ? "text-primary-foreground/80 hover:text-primary-foreground" : "text-muted-foreground hover:text-foreground")}
             >
               <X className="size-3.5" aria-hidden />
             </button>

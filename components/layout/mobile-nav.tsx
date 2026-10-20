@@ -1,8 +1,10 @@
 // =====================================================================
 //  components/layout/mobile-nav.tsx
-//  Bottom navigation bar, PHONES ONLY (hidden from the md breakpoint up,
-//  where the sidebar takes over). Same links as the sidebar, from
-//  lib/nav.ts, so the two can never drift apart.
+//  Bottom navigation bar for PHONES AND TABLETS (hidden from the lg
+//  breakpoint, 1024 px, up, where the sidebar takes over). Same links as
+//  the sidebar, from lib/nav.ts, so the two can never drift apart.
+//
+//  STEP 9.1 CHANGE: shown up to lg instead of md (tablets included).
 // =====================================================================
 "use client";
 
@@ -21,7 +23,7 @@ export function MobileNav({ role }: { role: UserRole }) {
     <nav
       aria-label="Main"
       // The safe-area bottom padding keeps the bar above the iPhone home indicator
-      className="fixed inset-x-0 bottom-0 z-30 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <ul
         className="grid"
