@@ -9,6 +9,9 @@
 //  STEP 4 CHANGE: people who were invited but haven't accepted yet show
 //  an "Invited" badge and a "Resend invite" button.
 //
+//  STEP 8.1 CHANGE: a "⋯" menu per person with the GDPR tools —
+//  Download personal data, and Anonymise (deactivated people only).
+//
 //  Pure display component: the page fetches the data and passes it in.
 // =====================================================================
 
@@ -25,6 +28,7 @@ import {
 import { RoleSelect } from "@/components/admin/role-select";
 import { UserStatusButton } from "@/components/admin/user-status-button";
 import { ResendInviteButton } from "@/components/admin/resend-invite-button";
+import { UserMoreMenu } from "@/components/admin/user-more-menu";
 import { getInitials, ROLE_LABELS, type Profile } from "@/lib/roles";
 
 export type TeamMember = Profile & {
@@ -144,7 +148,7 @@ function RoleControl({ user, isMe }: { user: TeamMember; isMe: boolean }) {
   );
 }
 
-// Resend (only while pending) + Deactivate / Reactivate
+// Resend (only while pending) + Deactivate / Reactivate + ⋯ (GDPR tools)
 function RowActions({ user }: { user: TeamMember }) {
   return (
     <div className="flex items-center justify-end gap-1">
@@ -154,6 +158,7 @@ function RowActions({ user }: { user: TeamMember }) {
         userName={user.full_name || user.email}
         isActive={user.is_active}
       />
+      <UserMoreMenu userId={user.id} userName={user.full_name || user.email} isActive={user.is_active} />
     </div>
   );
 }

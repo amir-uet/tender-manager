@@ -5,6 +5,7 @@
 //    - setUserActive    deactivate / reactivate     (Step 3)
 //    - inviteUser       send an invitation email    (Step 4, new)
 //    - resendInvite     send the invitation again   (Step 4, new)
+//    - anonymiseUser    GDPR erasure ("Former user") (Step 8.1, new)
 //
 //  Protection, outermost first:
 //    1. requireRole(["admin"])  → non-admins are turned away
@@ -251,4 +252,106 @@ export async function resendInvite(userId: string): Promise<ActionResult> {
   }
 
   return { ok: true, message: `Invitation sent again to ${profile.email}.` };
+}
+
+// ---------------------------------------------------------------------
+// Anonymise someone (GDPR right to erasure)                  Step 8.1
+//
+// Safety net, in order:
+//   1. Admins only (requireRole) — and never yourself
+//   2. The account must be DEACTIVATED first (two separate decisions)
+//   3. The admin must type the person's name exactly as shown
+//   4. The database function anonymise_user() checks 1 + 2 again
+//      (supabase/migrations/0002_gdpr.sql)
+//
+// What happens:
+//   a. In the app's database: name → "Former user", email → a
+//      placeholder, "@Name" in comments → "@Former user", their
+//      notifications / saved filters / reminder history deleted.
+//      Tenders, tasks, documents and history stay (business records).
+//   b. In Supabase Auth (secret key): the login email is replaced too
+//      and the login is blocked for good.
+// Can't be undone.
+// ---------------------------------------------------------------------
+const AnonymiseSchema = z.object({
+  userId: z.uuid(),
+  confirmation: z.string().trim().max(200),
+});
+
+export async function anonymiseUser(userId: string, confirmation: string): Promise<ActionResult> {
+  const me = await requireRole(["admin"]);
+
+  const parsed = AnonymiseSchema.safeParse({ userId, confirmation });
+  if (!parsed.success) {
+    return { ok: false, error: "That request isn't valid." };
+  }
+  if (parsed.data.userId === me.id) {
+    return { ok: false, error: "You can't anonymise your own account." };
+  }
+
+  // Who is it? (admin's own session: RLS applies)
+  const supabase = await createClient();
+  const { data: person } = await supabase
+    .from("profiles")
+    .select("full_name, email, is_active, anonymised_at")
+    .eq("id", parsed.data.userId)
+    .maybeSingle();
+  if (!person) {
+    return { ok: false, error: "That user no longer exists." };
+  }
+  const name = (person.full_name || person.email).trim();
+  if (person.anonymised_at) {
+    return { ok: false, error: "This account is already anonymised." };
+  }
+  if (person.is_active) {
+    return { ok: false, error: `Deactivate ${name} first, then anonymise.` };
+  }
+  // The typed name must match (not case-sensitive, extra spaces ignored)
+  const typed = parsed.data.confirmation.replace(/\s+/g, " ").toLowerCase();
+  if (typed !== name.replace(/\s+/g, " ").toLowerCase()) {
+    return { ok: false, error: `Type “${name}” exactly as shown to confirm.` };
+  }
+
+  // a. The app's database (all-or-nothing, inside one database function)
+  const { error } = await supabase.rpc("anonymise_user", { p_user_id: parsed.data.userId });
+  if (error) {
+    console.error("anonymise_user failed:", error.message);
+    if (error.message.includes("Deactivate")) return { ok: false, error: `Deactivate ${name} first, then anonymise.` };
+    if (error.code === "PGRST202") {
+      return { ok: false, error: "The database isn't updated yet: run supabase/migrations/0002_gdpr.sql in Supabase first." };
+    }
+    return { ok: false, error: "Nothing was changed. Try again." };
+  }
+
+  // b. The login account in Supabase Auth
+  const loginNote = await anonymiseLogin(parsed.data.userId);
+  revalidatePath("/admin/users");
+
+  return {
+    ok: true,
+    message: loginNote
+      ? `${name}'s data was anonymised. ${loginNote}`
+      : `${name} has been anonymised. Their history now shows “Former user”.`,
+  };
+}
+
+// Replace the login email and block the login for good. Returns a note
+// for the admin if that couldn't be done (the app data is already safe).
+async function anonymiseLogin(userId: string): Promise<string | null> {
+  const fallback =
+    "To finish, delete their login in Supabase → Authentication → Users (the app's records stay; they'll show “Someone” instead).";
+  if (!hasAdminKey()) {
+    return `The login account wasn't changed (SUPABASE_SECRET_KEY is missing). ${fallback}`;
+  }
+  const { error } = await createAdminClient().auth.admin.updateUserById(userId, {
+    email: `anonymised-${userId.slice(0, 8)}@example.invalid`, // same placeholder as the profile
+    email_confirm: true,                                          // no confirmation email
+    user_metadata: { full_name: "Former user" },
+    ban_duration: "876000h",                                      // ~100 years: can't sign in
+  });
+  if (error) {
+    console.error("anonymise login failed:", error.code, error.message);
+    return `The login account couldn't be changed. ${fallback}`;
+  }
+  return null;
 }
