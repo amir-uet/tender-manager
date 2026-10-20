@@ -111,6 +111,7 @@ export async function GET(request: NextRequest) {
   const bytes = await buildWorkbook([
     {
       name: "Tenders",
+      landscape: true, // Step 7.2: 15 columns print better sideways
       rows,
       widths: [14, 40, 28, 13, 10, 16, 20, 18, 16, 9, 13, 20, 18, 18, 60],
     },

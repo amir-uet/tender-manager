@@ -11,13 +11,16 @@
 //  "Edit" and "Change status" only show for people allowed to edit THIS
 //  tender, decided by the database function can_edit_tender() — the
 //  same rule RLS uses.
+//
+//  Step 7.2: "Export" (everyone) downloads the tender pack as Excel —
+//  see app/api/export/tenders/[id]/route.ts.
 // =====================================================================
 
 import type { Metadata } from "next";
 import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, Pencil } from "lucide-react";
+import { ChevronLeft, Download, Pencil } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { buttonVariants } from "@/components/ui/button";
@@ -225,20 +228,35 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
             <span className="text-sm text-muted-foreground">{tender.client_name}</span>
           </div>
         </div>
-        {canEdit && (
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <ChangeStatusDialog
-              tenderId={tender.id}
-              currentStatus={tender.status}
-              hasProposal={hasProposal}
-              today={today}
-            />
-            <Link href={`/tenders/${tender.id}/edit`} className={buttonVariants({ variant: "outline" })}>
-              <Pencil className="size-4" aria-hidden />
-              Edit
-            </Link>
-          </div>
-        )}
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {canEdit && (
+            <>
+              <ChangeStatusDialog
+                tenderId={tender.id}
+                currentStatus={tender.status}
+                hasProposal={hasProposal}
+                today={today}
+              />
+              <Link href={`/tenders/${tender.id}/edit`} className={buttonVariants({ variant: "outline" })}>
+                <Pencil className="size-4" aria-hidden />
+                Edit
+              </Link>
+            </>
+          )}
+          {/* Step 7.2: Excel pack of this tender — for everyone, viewers
+              included (it only contains what they can already see).
+              A plain link: the browser saves the file the server sends. */}
+          <a
+            href={`/api/export/tenders/${tender.id}`}
+            download
+            aria-label="Export this tender to Excel"
+            title="Export this tender to Excel"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            <Download className="size-4" aria-hidden />
+            Export
+          </a>
+        </div>
       </div>
 
       {/* ---------- Key facts ---------- */}
