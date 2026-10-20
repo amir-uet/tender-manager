@@ -20,99 +20,56 @@
 //  Same data as the Excel pack (lib/tender-pack-data.ts), so both
 //  exports always agree. Same colour rule as the app: calm greens for
 //  statuses, red / amber ONLY for urgency (overdue, due soon).
+//
+//  Step 7.4: colours, footer, status pill, tables and the deadline
+//  rule moved to lib/pdf/shared.tsx (shared with the list PDF).
 // =====================================================================
 
 import "server-only";
-import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
-import type { Style } from "@react-pdf/types";
-import { calendarDaysUntil, formatDate, formatDateTime, formatDay } from "@/lib/dates";
-import { formatMoney, isOpenStatus, lostReasonLabel, STATUS_LABELS, type TenderStatus } from "@/lib/tenders";
+import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { formatDate, formatDateTime, formatDay } from "@/lib/dates";
+import { formatMoney, lostReasonLabel, STATUS_LABELS } from "@/lib/tenders";
 import { PRIORITY_LABELS } from "@/lib/tender-input";
 import { CATEGORY_LABELS } from "@/lib/documents";
 import type { PackPerson, TenderPack } from "@/lib/tender-pack-data";
 import { pdfFontFamily } from "@/lib/pdf/fonts";
+// Colours, footer, tables, deadline rule: shared with the other PDFs (Step 7.4)
+import {
+  base, C, Cell, DeadlineNote, deadlineNote, PageFooter, renderPdf, StatusPill, TableHead, type Column,
+} from "@/lib/pdf/shared";
+
+// Kept here so the route (app/api/export/tenders/[id]/pdf) needn't change
+export { pdfResponse } from "@/lib/pdf/shared";
 
 // ---------------------------------------------------------------------
-// Colours (the app's light theme, app/globals.css)
+// Styles used only by this PDF (the shared ones are in lib/pdf/shared)
 // ---------------------------------------------------------------------
-const C = {
-  text: "#17201D",
-  muted: "#5A6964",
-  primary: "#1C5D4E",
-  onPrimary: "#F3FAF7",
-  secondary: "#E8EFEC",
-  muted_bg: "#EEF2F0",
-  border: "#DCE3E0",
-  // Urgency only (same as the deadline badge in the app)
-  red: "#B91C1C",
-  redBg: "#FEF2F2",
-  amber: "#92400E",
-  amberBg: "#FFFBEB",
+const s = {
+  ...base,
+  ...StyleSheet.create({
+    // Title block
+    ref: { marginTop: 8, fontSize: 9, color: C.muted },
+    title: { marginTop: 2, fontSize: 18, fontWeight: 600, lineHeight: 1.25 },
+    statusRow: { marginTop: 8, flexDirection: "row", alignItems: "center", gap: 8 },
+
+    // Four key facts in a bordered strip
+    facts: { marginTop: 16, flexDirection: "row", borderWidth: 0.75, borderColor: C.border, borderRadius: 4 },
+    fact: { flex: 1, padding: 8 },
+    factDivider: { borderLeftWidth: 0.75, borderLeftColor: C.border },
+    factLabel: { fontSize: 7.5, color: C.muted },
+    factValue: { marginTop: 2, fontWeight: 600 },
+
+    // Sections
+    section: { marginTop: 18 },
+    h2: { fontSize: 11, fontWeight: 600, marginBottom: 6 },
+    h2Note: { fontSize: 8.5, fontWeight: 400, color: C.muted },
+    dlRow: { flexDirection: "row", paddingVertical: 2 },
+    dt: { width: 90, color: C.muted },
+    dd: { flex: 1 },
+    outcomeBox: { padding: 10, borderRadius: 4, backgroundColor: C.muted_bg },
+    paragraph: { maxWidth: 440 },
+  }),
 };
-
-// Status pill look per status (mirrors components/tenders/status-badge.tsx)
-const STATUS_PILL: Record<TenderStatus, Style> = {
-  identified: { borderWidth: 0.75, borderColor: C.border, color: C.muted },
-  qualifying: { borderWidth: 0.75, borderColor: C.border, color: C.text },
-  in_progress: { backgroundColor: C.secondary, color: C.text },
-  under_review: { backgroundColor: C.secondary, color: C.text },
-  submitted: { backgroundColor: "#E1ECE8", color: C.primary },
-  won: { backgroundColor: C.primary, color: C.onPrimary },
-  lost: { backgroundColor: C.muted_bg, color: C.muted },
-  cancelled: { borderWidth: 0.75, borderStyle: "dashed", borderColor: C.border, color: C.muted },
-  no_bid: { borderWidth: 0.75, borderStyle: "dashed", borderColor: C.border, color: C.muted },
-};
-
-// ---------------------------------------------------------------------
-// Styles (sizes in points; 72 pt = 1 inch)
-// ---------------------------------------------------------------------
-const s = StyleSheet.create({
-  page: { paddingTop: 48, paddingBottom: 60, paddingHorizontal: 44, fontSize: 9.5, lineHeight: 1.4, color: C.text },
-
-  // Running header (page 2+) and footer (every page), in the margins.
-  // The footer is placed from the TOP of the A4 page (842 pt tall):
-  // react-pdf drops "Page X of Y" text placed with "bottom".
-  runningHeader: { position: "absolute", top: 22, left: 44, right: 44, fontSize: 8, color: C.muted },
-  footer: {
-    position: "absolute", top: 798, left: 44, right: 44,
-    flexDirection: "row", justifyContent: "space-between",
-    paddingTop: 6, borderTopWidth: 0.75, borderTopColor: C.border, fontSize: 7.5, color: C.muted,
-  },
-
-  // Title block
-  kicker: { fontSize: 7.5, fontWeight: 600, letterSpacing: 1.2, color: C.primary },
-  ref: { marginTop: 8, fontSize: 9, color: C.muted },
-  title: { marginTop: 2, fontSize: 18, fontWeight: 600, lineHeight: 1.25 },
-  statusRow: { marginTop: 8, flexDirection: "row", alignItems: "center", gap: 8 },
-  pill: { paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 3, fontSize: 8, fontWeight: 600 },
-
-  // Four key facts in a bordered strip
-  facts: { marginTop: 16, flexDirection: "row", borderWidth: 0.75, borderColor: C.border, borderRadius: 4 },
-  fact: { flex: 1, padding: 8 },
-  factDivider: { borderLeftWidth: 0.75, borderLeftColor: C.border },
-  factLabel: { fontSize: 7.5, color: C.muted },
-  factValue: { marginTop: 2, fontWeight: 600 },
-  factNote: { marginTop: 3, alignSelf: "flex-start", paddingHorizontal: 4, paddingVertical: 1, borderRadius: 2, fontSize: 7.5, fontWeight: 600 },
-
-  // Sections
-  section: { marginTop: 18 },
-  h2: { fontSize: 11, fontWeight: 600, marginBottom: 6 },
-  h2Note: { fontSize: 8.5, fontWeight: 400, color: C.muted },
-  dlRow: { flexDirection: "row", paddingVertical: 2 },
-  dt: { width: 90, color: C.muted },
-  dd: { flex: 1 },
-  outcomeBox: { padding: 10, borderRadius: 4, backgroundColor: C.muted_bg },
-  paragraph: { maxWidth: 440 },
-  empty: { color: C.muted },
-
-  // Tables
-  tableHead: { flexDirection: "row", paddingBottom: 4, borderBottomWidth: 0.75, borderBottomColor: C.text },
-  th: { fontSize: 7.5, fontWeight: 600, color: C.muted },
-  tr: { flexDirection: "row", paddingVertical: 5, borderBottomWidth: 0.5, borderBottomColor: C.border },
-  cellPad: { paddingRight: 8 },
-  small: { fontSize: 8, color: C.muted },
-  strong: { fontWeight: 600 },
-});
 
 // ---------------------------------------------------------------------
 // Small pieces
@@ -138,23 +95,6 @@ function Row({ label, value }: { label: string; value: string | null | undefined
       <Text style={s.dd}>{value}</Text>
     </View>
   );
-}
-
-// A table: column widths as fractions (they add up to 1)
-type Column = { title: string; width: number };
-function TableHead({ columns }: { columns: Column[] }) {
-  return (
-    <View style={s.tableHead}>
-      {columns.map((c) => (
-        <Text key={c.title} style={[s.th, s.cellPad, { width: `${c.width * 100}%` }]}>
-          {c.title}
-        </Text>
-      ))}
-    </View>
-  );
-}
-function Cell({ width, children }: { width: number; children: React.ReactNode }) {
-  return <View style={[s.cellPad, { width: `${width * 100}%` }]}>{children}</View>;
 }
 
 // A section with a table. The heading, the column titles and the FIRST
@@ -183,22 +123,6 @@ function TableSection({ title, note, columns, rows, empty }: {
       {rows.slice(1)}
     </View>
   );
-}
-
-// Deadline urgency — the same rule as components/tenders/deadline.tsx:
-// only OPEN tenders; overdue / ≤ 2 days → red, 3–7 days → amber.
-function deadlineNote(deadline: string | null, status: TenderStatus, now: Date) {
-  if (!deadline || !isOpenStatus(status)) return null;
-  const date = new Date(deadline);
-  const days = calendarDaysUntil(date, now);
-  const isPast = date.getTime() < now.getTime();
-  let label: string;
-  if (isPast) label = days < 0 ? `${-days} ${-days === 1 ? "day" : "days"} overdue` : "Overdue";
-  else if (days === 0) label = "Due today";
-  else if (days === 1) label = "Due tomorrow";
-  else label = `${days} days left`;
-  const tone = isPast || days <= 2 ? "urgent" : days <= 7 ? "soon" : "normal";
-  return { label, tone };
 }
 
 // Cut very long text (task details) so one task can't fill a page
@@ -250,17 +174,14 @@ function TenderSummary({ pack, exportedBy, exportedAt, today, now, fontFamily }:
         />
 
         {/* ---- Footer, every page ---- */}
-        <View style={s.footer} fixed>
-          <Text>{`Internal  ·  Exported by ${exportedBy}, ${exportedAt}`}</Text>
-          <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
-        </View>
+        <PageFooter exportedBy={exportedBy} exportedAt={exportedAt} />
 
         {/* ---- Title block ---- */}
         <Text style={s.kicker}>TENDER SUMMARY</Text>
         <Text style={s.ref}>{t.reference_no}</Text>
         <Text style={s.title}>{t.title}</Text>
         <View style={s.statusRow}>
-          <Text style={[s.pill, STATUS_PILL[t.status]]}>{STATUS_LABELS[t.status] ?? t.status}</Text>
+          <StatusPill status={t.status} />
           <Text style={{ color: C.muted }}>{t.client_name}</Text>
         </View>
 
@@ -269,17 +190,7 @@ function TenderSummary({ pack, exportedBy, exportedAt, today, now, fontFamily }:
           <View style={s.fact}>
             <Text style={s.factLabel}>Deadline</Text>
             <Text style={s.factValue}>{t.submission_deadline ? formatDateTime(t.submission_deadline) : "No deadline"}</Text>
-            {note && note.tone !== "normal" && (
-              <Text
-                style={[
-                  s.factNote,
-                  note.tone === "urgent" ? { color: C.red, backgroundColor: C.redBg } : { color: C.amber, backgroundColor: C.amberBg },
-                ]}
-              >
-                {note.label}
-              </Text>
-            )}
-            {note && note.tone === "normal" && <Text style={[s.small, { marginTop: 3 }]}>{note.label}</Text>}
+            <DeadlineNote note={note} />
           </View>
           <View style={[s.fact, s.factDivider]}>
             <Text style={s.factLabel}>Estimated value</Text>
@@ -447,19 +358,5 @@ function TenderSummary({ pack, exportedBy, exportedAt, today, now, fontFamily }:
 // Build the PDF → bytes ready to send to the browser
 // ---------------------------------------------------------------------
 export async function renderTenderSummary(props: Omit<Props, "fontFamily">): Promise<Uint8Array> {
-  const buffer = await renderToBuffer(<TenderSummary {...props} fontFamily={pdfFontFamily()} />);
-  return new Uint8Array(buffer);
-}
-
-// Response headers: "inline" opens it in the browser's PDF viewer (to
-// read, print or save); the file name is used when saving.
-export function pdfResponse(bytes: Uint8Array, fileName: string): Response {
-  return new Response(bytes as BodyInit, {
-    headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="${fileName.replace(/[^\w.-]+/g, "-")}"`,
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+  return renderPdf(<TenderSummary {...props} fontFamily={pdfFontFamily()} />);
 }

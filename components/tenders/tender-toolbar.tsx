@@ -4,6 +4,7 @@
 //    Tabs (Open / Submitted / Won / Lost / All, with counts)
 //    Search box                                   [Filters]  (Step 6.3)
 //    Export → Excel file of exactly this list               (Step 7.1)
+//             … or a PDF of it (menu)                        (Step 7.4)
 //    Saved filters, one click each; save the current ones  (Step 6.5)
 //    Filter chips, one per active filter, × removes it   (Step 6.3)
 //
@@ -13,10 +14,11 @@
 // =====================================================================
 
 import Link from "next/link";
-import { Download, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { cn } from "cn";
 import { buttonVariants } from "@/components/ui/button";
 import { TenderFilterPanel } from "@/components/tenders/tender-filter-panel";
+import { ExportMenu } from "@/components/tenders/export-menu";
 import { SavedFilters } from "@/components/tenders/saved-filters";
 import { TENDER_VIEWS, type TenderView } from "@/lib/tenders";
 import { EMPTY_FILTERS, filterChips, filterParams, tendersUrl, type TenderFilters } from "@/lib/tender-filters";
@@ -32,7 +34,7 @@ type Props = {
   categories: string[];
   meId: string;
   saved: { id: string; name: string; href: string }[]; // Step 6.5
-  exportHref: string; // Step 7.1: Excel download of exactly this list
+  exportHref: string; // Step 7.1: Excel download of exactly this list (the PDF link is made from it)
 };
 
 export function TenderToolbar({ view, q, counts, filters, owners, clients, categories, meId, saved, exportHref }: Props) {
@@ -79,7 +81,8 @@ export function TenderToolbar({ view, q, counts, filters, owners, clients, categ
         </nav>
 
         {/* Search: every word must appear in the title, client, reference or description */}
-        <form action="/tenders" method="get" role="search" className="relative min-w-0 flex-1 lg:w-72 lg:flex-none">
+        {/* lg:w-64 (Step 7.4): leaves room for the Export menu on one row */}
+        <form action="/tenders" method="get" role="search" className="relative min-w-0 flex-1 lg:w-64 lg:flex-none">
           {view !== "open" && <input type="hidden" name="view" value={view} />}
           {/* Keep the active filters when searching */}
           {filterParams(filters).map(([k, v]) => (
@@ -107,18 +110,12 @@ export function TenderToolbar({ view, q, counts, filters, owners, clients, categ
           meId={meId}
         />
 
-        {/* Excel download of exactly what's listed (tab + search + filters).
-            A plain link: the browser saves the file the server sends. */}
-        <a
-          href={exportHref}
-          download
-          aria-label="Export this list to Excel"
-          title="Export this list to Excel"
-          className={buttonVariants({ variant: "outline" })}
-        >
-          <Download className="size-4" aria-hidden />
-          <span className="hidden sm:inline">Export</span>
-        </a>
+        {/* Export exactly what's listed (tab + search + filters):
+            PDF list (Step 7.4) or Excel workbook (Step 7.1) */}
+        <ExportMenu
+          excelHref={exportHref}
+          pdfHref={exportHref.replace("/api/export/tenders", "/api/export/tenders/pdf")}
+        />
       </div>
 
       {/* Saved filters (hidden when there are none and nothing to save) */}
