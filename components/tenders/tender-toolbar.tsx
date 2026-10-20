@@ -3,6 +3,7 @@
 //  Above the tender list:
 //    Tabs (Open / Submitted / Won / Lost / All, with counts)
 //    Search box                                   [Filters]  (Step 6.3)
+//    Export → Excel file of exactly this list               (Step 7.1)
 //    Saved filters, one click each; save the current ones  (Step 6.5)
 //    Filter chips, one per active filter, × removes it   (Step 6.3)
 //
@@ -12,8 +13,9 @@
 // =====================================================================
 
 import Link from "next/link";
-import { Search, X } from "lucide-react";
+import { Download, Search, X } from "lucide-react";
 import { cn } from "cn";
+import { buttonVariants } from "@/components/ui/button";
 import { TenderFilterPanel } from "@/components/tenders/tender-filter-panel";
 import { SavedFilters } from "@/components/tenders/saved-filters";
 import { TENDER_VIEWS, type TenderView } from "@/lib/tenders";
@@ -30,9 +32,10 @@ type Props = {
   categories: string[];
   meId: string;
   saved: { id: string; name: string; href: string }[]; // Step 6.5
+  exportHref: string; // Step 7.1: Excel download of exactly this list
 };
 
-export function TenderToolbar({ view, q, counts, filters, owners, clients, categories, meId, saved }: Props) {
+export function TenderToolbar({ view, q, counts, filters, owners, clients, categories, meId, saved, exportHref }: Props) {
   const ownerName = (id: string) => owners.find((o) => o.id === id)?.name ?? "someone";
   const chips = filterChips(view, q, filters, ownerName);
 
@@ -103,6 +106,19 @@ export function TenderToolbar({ view, q, counts, filters, owners, clients, categ
           categories={categories}
           meId={meId}
         />
+
+        {/* Excel download of exactly what's listed (tab + search + filters).
+            A plain link: the browser saves the file the server sends. */}
+        <a
+          href={exportHref}
+          download
+          aria-label="Export this list to Excel"
+          title="Export this list to Excel"
+          className={buttonVariants({ variant: "outline" })}
+        >
+          <Download className="size-4" aria-hidden />
+          <span className="hidden sm:inline">Export</span>
+        </a>
       </div>
 
       {/* Saved filters (hidden when there are none and nothing to save) */}

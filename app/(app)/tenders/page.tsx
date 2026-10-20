@@ -17,6 +17,8 @@
 //  match what you'd see on each tab. Archived tenders are never listed.
 //
 //  Step 6.5: your saved filters are loaded too (only your own — RLS).
+//  Step 7.1: the list query lives in lib/tender-query.ts, shared with
+//            the Excel export (so both always list the same tenders).
 // =====================================================================
 
 import type { Metadata } from "next";
@@ -43,6 +45,7 @@ import {
   tendersUrl,
 } from "@/lib/tender-filters";
 import { savedHref } from "@/lib/saved-filters";
+import { tenderListQuery } from "@/lib/tender-query";
 
 export const metadata: Metadata = { title: "Tenders" };
 
@@ -65,27 +68,20 @@ export default async function TendersPage({ searchParams }: Props) {
   // "owner:profiles!tenders_owner_id_fkey(...)" pulls in the owner's
   // name through the owner_id foreign key (tenders has two links to
   // profiles — owner and creator — so we name the one we mean).
-  let listQuery = supabase
-    .from("tenders")
-    .select(
-      "id, reference_no, title, client_name, status, priority, estimated_value, currency, submission_deadline, owner:profiles!tenders_owner_id_fkey(id, full_name, email)"
-    )
-    .is("archived_at", null);
-  let countQuery = supabase.from("tenders").select("status").is("archived_at", null);
+  // The list: tab + search + filters + sort (shared with the Excel export)
+  const listQuery = tenderListQuery(
+    supabase,
+    "id, reference_no, title, client_name, status, priority, estimated_value, currency, submission_deadline, owner:profiles!tenders_owner_id_fkey(id, full_name, email)",
+    { view, q, filters, meId: me.id, now }
+  );
 
-  // Same search + filters for the list and for the tab counts
-  listQuery = applyTenderFilters(listQuery, q, filters, { meId: me.id, now });
-  countQuery = applyTenderFilters(countQuery, q, filters, { meId: me.id, now });
-
-  const viewStatuses = TENDER_VIEWS.find((v) => v.key === view)?.statuses;
-  if (viewStatuses) listQuery = listQuery.in("status", viewStatuses);
-
-  // Order: chosen sort, or the view's normal order
-  const sort = filters.sort ?? (view === "open" ? "deadline" : "updated");
-  if (sort === "deadline") listQuery = listQuery.order("submission_deadline", { ascending: true, nullsFirst: false });
-  if (sort === "updated") listQuery = listQuery.order("updated_at", { ascending: false });
-  if (sort === "value") listQuery = listQuery.order("estimated_value", { ascending: false, nullsFirst: false });
-  if (sort === "reference") listQuery = listQuery.order("reference_no", { ascending: false });
+  // Tab counts: same search + filters, every status
+  const countQuery = applyTenderFilters(
+    supabase.from("tenders").select("status").is("archived_at", null),
+    q,
+    filters,
+    { meId: me.id, now }
+  );
 
   // All requests at the same time (the last two fill the Filters panel)
   const [{ data: rows, error }, { data: statusRows }, { data: people }, { data: tenderFacts }, { data: savedRows }] = await Promise.all([
@@ -164,6 +160,7 @@ export default async function TendersPage({ searchParams }: Props) {
             categories={categories}
             meId={me.id}
             saved={saved}
+            exportHref={`/api/export/tenders${tendersUrl(view, q, filters).replace("/tenders", "")}`}
           />
 
           {error ? (

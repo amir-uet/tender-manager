@@ -8,6 +8,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { safeNextPath } from "@/lib/safe-next";
 
 // Shape of what the login form is allowed to send
 const LoginSchema = z.object({
@@ -44,12 +45,10 @@ export async function login(
     return { error: "Incorrect email or password." };
   }
 
-  // 3. Send them on. Only allow internal paths ("/tenders/..."), never
-  //    external URLs, to prevent open-redirect attacks.
-  const next = parsed.data.next;
-  const safeNext =
-    next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
-  redirect(safeNext);
+  // 3. Send them on to the page they wanted (with its ?query). Only
+  //    pages on THIS site, never another website — see lib/safe-next.ts
+  //    (open-redirect protection, tightened in Step 7.1).
+  redirect(safeNextPath(parsed.data.next, "/dashboard"));
 }
 
 export async function logout() {

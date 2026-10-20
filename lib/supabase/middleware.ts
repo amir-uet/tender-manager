@@ -6,7 +6,8 @@
 //    1. Refresh the Supabase session cookie if it is about to expire,
 //       so users are not randomly logged out.
 //    2. Route protection:   (STEP 3.4: /api/cron added to public paths)
-//         - not logged in  → send to /login
+//         - not logged in  → send to /login?next=<page + its ?query>
+//                            (Step 7.1: the ?query is kept now)
 //         - logged in on /login → send to /dashboard
 // =====================================================================
 
@@ -58,8 +59,12 @@ export async function updateSession(request: NextRequest) {
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    // Remember where they wanted to go so we can return them after login
-    url.searchParams.set("next", path);
+    // Remember where they wanted to go, INCLUDING its ?query (tab,
+    // filters, ?tab=comments in email links), so we can return them
+    // there after login. The page's own query is cleared from /login
+    // itself; it only travels inside "next".            (fixed in Step 7.1)
+    url.search = "";
+    url.searchParams.set("next", path + request.nextUrl.search);
     return NextResponse.redirect(url);
   }
 

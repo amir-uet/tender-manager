@@ -9,6 +9,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { safeNextPath } from "@/lib/safe-next";
 
 export type ConfirmState = { error?: string };
 
@@ -45,7 +46,7 @@ export async function confirmToken(
     return { error: EXPIRED[type] };
   }
 
-  // Only internal paths, never another website (open-redirect protection)
-  const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/set-password";
-  redirect(safeNext);
+  // Only pages on THIS site, never another website — see lib/safe-next.ts
+  // (open-redirect protection, tightened in Step 7.1)
+  redirect(safeNextPath(next, "/set-password"));
 }
