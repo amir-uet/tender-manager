@@ -151,13 +151,19 @@ Run **`supabase/checks/security_check.sql`** in Supabase → SQL Editor. It is r
 ### Vercel
 - [ ] Environment variables: `SUPABASE_SECRET_KEY`, `SMTP_PASS` and `CRON_SECRET` are marked **Sensitive**. None starts with `NEXT_PUBLIC_`.
 - [ ] Only `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_APP_TIMEZONE` are public. That is safe: the publishable key can only do what the access rules allow.
-- [ ] **Deployment Protection** is on for preview deployments. Previews use the same database as production.
+- [ ] **Deployment Protection** is currently **off**, because Vercel Authentication also blocked the `*.vercel.app` production address for invited users. Once the app has its own domain, turn on **Standard Protection**: preview deployments are then protected and the production domain stays open. (Previews use the same database as production.)
 
 ### Accounts and code
 - [ ] **2-Step Verification** is on for the Supabase, Vercel, GitHub and Google (Gmail) accounts.
 - [ ] The GitHub repository is **private**, and `.env.local` was never committed.
 - [ ] **Gmail:** SMTP uses an **app password**, not the account password. At handover, revoke it and create a new one, then update it in Supabase SMTP Settings and in Vercel `SMTP_PASS`.
 - [ ] At handover, rotate `SUPABASE_SECRET_KEY` (Supabase → Settings → API Keys) and `CRON_SECRET`, then update Vercel and redeploy.
+
+### Privacy paperwork (Step 8.5)
+- [ ] Fill in the company details in `lib/privacy.ts` (name, address, privacy contact). The notice at `/privacy` shows any `[bracketed]` field as it is.
+- [ ] Have the client's legal adviser or data protection officer check the wording of `/privacy`.
+- [ ] Accept the **Supabase DPA** (Organization → Legal Documents) and note **Vercel's DPA** (part of Vercel's terms).
+- [ ] **Email:** a personal `@gmail.com` account comes with no data processing agreement. For the client's live system, send from a **Google Workspace** account (and accept Google's Cloud Data Processing Addendum), or switch to a transactional email service (e.g. Resend) on the company domain.
 
 ---
 

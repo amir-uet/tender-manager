@@ -5,7 +5,8 @@
 //  Two jobs:
 //    1. Refresh the Supabase session cookie if it is about to expire,
 //       so users are not randomly logged out.
-//    2. Route protection:   (STEP 3.4: /api/cron added to public paths)
+//    2. Route protection:   (STEP 3.4: /api/cron added to public paths;
+//                            STEP 8.5: /privacy added)
 //         - not logged in  → send to /login?next=<page + its ?query>
 //                            (Step 7.1: the ?query is kept now)
 //         - logged in on /login → send to /dashboard
@@ -17,7 +18,9 @@ import { NextResponse, type NextRequest } from "next/server";
 // Pages that can be visited WITHOUT being logged in.
 // "/api/cron" (Step 3.4): Vercel's daily scheduler isn't a signed-in
 // user. That route checks its own secret (CRON_SECRET) or admin login.
-const PUBLIC_PATHS = ["/login", "/reset-password", "/auth", "/api/cron"];
+// "/privacy" (Step 8.5): the privacy notice, linked from the sign-in
+// page, must be readable before signing in.
+const PUBLIC_PATHS = ["/login", "/reset-password", "/auth", "/api/cron", "/privacy"];
 
 export async function updateSession(request: NextRequest) {
   // Start with a "pass-through" response; we may swap it below

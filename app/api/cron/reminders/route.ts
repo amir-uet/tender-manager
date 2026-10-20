@@ -27,6 +27,10 @@
 //  STEP 8.3: the job's archiving is recorded in the audit log, and audit
 //  entries older than 2 years are removed (lib/audit.ts).
 //
+//  STEP 8.5: notifications older than 6 months are removed too, as the
+//  privacy notice says (lib/privacy.ts). The tenders, tasks and
+//  comments they point to are not touched.
+//
 //  Uses the secret-key admin client: the job runs for everyone, with no
 //  signed-in user, so Row Level Security can't apply here. Access is
 //  controlled by the check at the top instead.
@@ -40,6 +44,7 @@ import { buildReminderEmail } from "@/lib/reminder-email";
 import { parseDays, planReminders, type PlanTask, type PlanTender, type Reminder } from "@/lib/reminders";
 import { formatDay, todayIso, utcIsoToZonedInput } from "@/lib/dates";
 import { audit, purgeOldAuditEvents } from "@/lib/audit";
+import { purgeOldNotifications } from "@/lib/privacy";
 
 export const dynamic = "force-dynamic"; // never cache this route
 export const maxDuration = 60;          // seconds; plenty for a team of ~10
@@ -256,7 +261,10 @@ export async function GET(request: NextRequest) {
 async function runRetention(
   admin: ReturnType<typeof createAdminClient>,
   dryRun: boolean
-): Promise<{ archived: number; dueNow?: number; auditEntriesRemoved?: number } | { error: string }> {
+): Promise<
+  | { archived: number; dueNow?: number; auditEntriesRemoved?: number; notificationsRemoved?: number }
+  | { error: string }
+> {
   try {
     if (dryRun) {
       const { data, error } = await admin.rpc("tenders_due_for_archive");
@@ -270,7 +278,9 @@ async function runRetention(
     // "Daily job"), and the job removes audit entries older than 2 years
     if (archived > 0) await audit("tenders_archived", { details: { count: archived } });
     const auditEntriesRemoved = await purgeOldAuditEvents(admin);
-    return { archived, auditEntriesRemoved };
+    // Step 8.5: notifications older than 6 months (lib/privacy.ts)
+    const notificationsRemoved = await purgeOldNotifications(admin);
+    return { archived, auditEntriesRemoved, notificationsRemoved };
   } catch (e) {
     const message = (e as { message?: string }).message ?? "failed";
     console.error("retention failed:", message);
