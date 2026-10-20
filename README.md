@@ -210,7 +210,9 @@ lib/                  shared logic: supabase/ (server, browser, admin,
 assets/fonts/         Public Sans for the PDFs (licence: OFL.txt)
 supabase/migrations/  database, run in order (section 4.2)
 supabase/checks/      read-only security check
-docs/                 security review, responsive QA report
+scripts/              backup-documents.mjs: copies every uploaded document
+                      to a folder (see docs/admin-guide.md, section 10)
+docs/                 admin guide, security review, responsive QA report
 proxy.ts              runs on every request: sign-in check + security headers
 vercel.json           the daily job's schedule
 ```
@@ -221,18 +223,19 @@ vercel.json           the daily job's schedule
 
 - **Access rules live in the database** (Row Level Security), so even direct API calls can't get round them. The app also checks roles on every page and action.
 - **Roles:**
-  - **Admin:** everything.
-  - **Manager:** any tender.
-  - **Member:** tenders they own or are on the team of.
-  - **Viewer:** read-only.
+    - **Admin:** everything.
+    - **Manager:** any tender.
+    - **Member:** tenders they own or are on the team of.
+    - **Viewer:** read-only.
 - **Security headers and Content-Security-Policy** are set in `proxy.ts` (`lib/security-headers.ts`).
 - **Audit log:** Admin → Audit log, kept for 2 years.
 - **GDPR:**
-  - Profile → Download my data.
-  - Admin → Users → ⋯ → Download data / Anonymise.
-  - The retention rule (Admin → Settings).
-  - The public privacy notice at **`/privacy`**.
+    - Profile → Download my data.
+    - Admin → Users → ⋯ → Download data / Anonymise.
+    - The retention rule (Admin → Settings).
+    - The public privacy notice at **`/privacy`**.
 - Full details and a settings checklist (backups, keys, Gmail) are in **`docs/security-review.md`**.
+- **Backups:** Supabase backups never include the uploaded documents. Back them up with `node --env-file=.env.local scripts/backup-documents.mjs`; **`docs/admin-guide.md`** explains this and the other admin tasks.
 
 ---
 
