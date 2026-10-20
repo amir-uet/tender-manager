@@ -13,6 +13,7 @@
 //
 //  The login account details (sign-up and last sign-in dates) come from
 //  Supabase Auth with the secret key — only after the check above.
+//  Step 8.3: each download is recorded in the audit log.
 // =====================================================================
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -21,6 +22,7 @@ import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, hasAdminKey } from "@/lib/supabase/admin";
 import { todayIso } from "@/lib/dates";
+import { audit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -82,8 +84,8 @@ export async function GET(request: NextRequest, { params }: Params) {
   for (const key of SECTION_ORDER) if (key in exported) ordered[key] = exported[key];
   for (const key of Object.keys(exported)) if (!(key in ordered)) ordered[key] = exported[key];
 
-  // Who downloaded whose data (server log, e.g. Vercel → Logs)
-  console.info(`GDPR export: user ${id} downloaded by ${me.id}`);
+  // Who downloaded whose data — the audit log (Step 8.3)
+  await audit("personal_data_exported", { actorId: me.id, subjectUserId: id });
 
   // "Sara Khan" → "sara-khan" (letters and digits only, for the file name)
   const slug =

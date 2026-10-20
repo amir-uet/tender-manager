@@ -9,12 +9,16 @@
 //
 //  The rule itself is in the database (0004_retention.sql) and runs
 //  every morning with the daily job (app/api/cron/reminders/route.ts).
+//
+//  Step 8.3: "Audit log" button in the header.
 // =====================================================================
 
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { ShieldCheck } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/tenders/status-badge";
 import { ArchiveNowButton, RestoreTenderButton, RetentionForm } from "@/components/admin/retention-controls";
@@ -55,7 +59,17 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Company-wide settings. Only admins see this page." />
+      <PageHeader
+        title="Settings"
+        description="Company-wide settings. Only admins see this page."
+        actions={
+          // Step 8.3 (also how phones reach the audit log)
+          <Link href="/admin/audit" className={buttonVariants({ variant: "outline" })}>
+            <ShieldCheck className="size-4" aria-hidden />
+            Audit log
+          </Link>
+        }
+      />
 
       <div className="max-w-3xl space-y-6">
         {needsMigration && (

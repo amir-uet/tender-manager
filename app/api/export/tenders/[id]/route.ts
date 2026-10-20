@@ -14,6 +14,7 @@
 //  Reads with the signed-in person's permissions (RLS) — viewers can
 //  export too, but only what they can already see. Archived or unknown
 //  tenders → 404, like the tender page.
+//  Step 8.3: each download is recorded in the audit log.
 // =====================================================================
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -25,6 +26,7 @@ import { PRIORITY_LABELS } from "@/lib/tender-input";
 import { lostReasonLabel, STATUS_LABELS } from "@/lib/tenders";
 import { CATEGORY_LABELS, formatBytes } from "@/lib/documents";
 import { loadTenderPack, type PackPerson } from "@/lib/tender-pack-data";
+import { audit } from "@/lib/audit";
 import {
   buildWorkbook, companyNowText, companyToday, count, dateOnly, dateTime, detailsSheet,
   header, longText, money, text, version, xlsxResponse, type Cell,
@@ -193,5 +195,7 @@ export async function GET(request: NextRequest, { params }: Params) {
   };
 
   const bytes = await buildWorkbook([overview, taskSheet, documentSheet, versionSheet, historySheet]);
+  // Audit log (Step 8.3): who downloaded what
+  await audit("export_downloaded", { actorId: me.id, details: { what: "tender_pack_excel", reference: t.reference_no } });
   return xlsxResponse(bytes, `${t.reference_no}-${companyToday(now)}.xlsx`);
 }

@@ -6,6 +6,8 @@
 //                          waiting for the daily job)
 //    - restoreTender       bring an archived tender back
 //
+//  Step 8.3: each action is recorded in the audit log.
+//
 //  Protection: requireRole(["admin"]) here, then Row Level Security and
 //  the database functions (supabase/migrations/0004_retention.sql)
 //  check again. All run with the admin's own session — no secret key.
@@ -16,7 +18,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { MAX_RETENTION_YEARS, RETENTION_KEY } from "@/lib/retention";
+import { MAX_RETENTION_YEARS, parseRetentionYears, RETENTION_KEY } from "@/lib/retention";
+import { audit } from "@/lib/audit";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -43,8 +46,12 @@ export async function saveRetentionYears(input: string): Promise<ActionResult> {
   }
   const years = parsed.data;
 
-  // upsert: works even if the setting row was ever removed
+  // The current value, for the audit log ("from 5 years to 3")
   const supabase = await createClient();
+  const { data: before } = await supabase.from("app_settings").select("value").eq("key", RETENTION_KEY).maybeSingle();
+  const previous = parseRetentionYears(before?.value);
+
+  // upsert: works even if the setting row was ever removed
   const { error } = await supabase.from("app_settings").upsert({
     key: RETENTION_KEY,
     value: years,
@@ -57,6 +64,9 @@ export async function saveRetentionYears(input: string): Promise<ActionResult> {
     return { ok: false, error: "The setting wasn't saved. Try again." };
   }
 
+  if (previous !== years) {
+    await audit("retention_changed", { actorId: me.id, details: { from: previous, to: years } }); // Step 8.3
+  }
   revalidatePath("/admin/settings");
   return {
     ok: true,
@@ -71,7 +81,7 @@ export async function saveRetentionYears(input: string): Promise<ActionResult> {
 // Archive everything that is due now (same rule as the daily job)
 // ---------------------------------------------------------------------
 export async function archiveDueNow(): Promise<ActionResult> {
-  await requireRole(["admin"]);
+  const me = await requireRole(["admin"]);
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("archive_due_tenders");
@@ -85,6 +95,7 @@ export async function archiveDueNow(): Promise<ActionResult> {
 
   refreshLists();
   const n = Number(data ?? 0);
+  if (n > 0) await audit("tenders_archived", { actorId: me.id, details: { count: n } }); // Step 8.3
   return { ok: true, message: n === 0 ? "Nothing was due." : `${n} ${n === 1 ? "tender" : "tenders"} archived.` };
 }
 
@@ -93,7 +104,7 @@ export async function archiveDueNow(): Promise<ActionResult> {
 // (retention_exempt), so the daily job won't archive it again.
 // ---------------------------------------------------------------------
 export async function restoreTender(tenderId: string): Promise<ActionResult> {
-  await requireRole(["admin"]);
+  const me = await requireRole(["admin"]);
   if (!z.uuid().safeParse(tenderId).success) {
     return { ok: false, error: "That request isn't valid." };
   }
@@ -114,6 +125,7 @@ export async function restoreTender(tenderId: string): Promise<ActionResult> {
     return { ok: false, error: "That tender isn't archived any more." };
   }
 
+  await audit("tender_restored", { actorId: me.id, details: { reference: data.reference_no } }); // Step 8.3
   refreshLists();
   return { ok: true, message: `${data.reference_no} is back in the lists, and will be kept.` };
 }

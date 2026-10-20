@@ -8,6 +8,7 @@
 //  Same data and permissions as the Excel pack (Step 7.2): reads with
 //  the signed-in person's permissions (RLS), viewers included;
 //  archived or unknown tenders → 404.
+//  Step 8.3: each download is recorded in the audit log.
 // =====================================================================
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -18,6 +19,7 @@ import { todayIso } from "@/lib/dates";
 import { companyNowText, companyToday } from "@/lib/excel";
 import { loadTenderPack } from "@/lib/tender-pack-data";
 import { pdfResponse, renderTenderSummary } from "@/lib/pdf/tender-summary";
+import { audit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 // react-pdf needs the full Node.js runtime (not the Edge runtime)
@@ -43,6 +45,8 @@ export async function GET(request: NextRequest, { params }: Params) {
       today: todayIso(now),
       now,
     });
+    // Audit log (Step 8.3): who downloaded what
+    await audit("export_downloaded", { actorId: me.id, details: { what: "tender_summary_pdf", reference: pack.tender.reference_no } });
     return pdfResponse(bytes, `${pack.tender.reference_no}-${companyToday(now)}.pdf`);
   } catch (error) {
     console.error("tender PDF failed:", error);

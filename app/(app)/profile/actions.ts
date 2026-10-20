@@ -8,6 +8,8 @@
 //  Every user may only edit THEIR OWN row. The database enforces this
 //  too: the RLS policy "profiles: edit own (not role)" blocks changing
 //  your own role or active status.
+//
+//  Step 8.3: a password change is recorded in the audit log.
 // =====================================================================
 "use server";
 
@@ -16,6 +18,7 @@ import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { audit } from "@/lib/audit";
 
 export type ActionResult =
   | { ok: true; message: string }
@@ -121,5 +124,6 @@ export async function changePassword(input: {
     return { ok: false, error: "The password wasn't changed. Try again." };
   }
 
+  await audit("password_changed", { actorId: me.id }); // Step 8.3
   return { ok: true, message: "Password changed." };
 }

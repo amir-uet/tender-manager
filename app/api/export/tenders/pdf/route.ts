@@ -9,6 +9,7 @@
 //  Opens in the browser's PDF viewer, ready to print or save.
 //
 //  Reads with the signed-in person's permissions (RLS).
+//  Step 8.3: each download is recorded in the audit log.
 // =====================================================================
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -19,6 +20,7 @@ import { companyNowText, companyToday } from "@/lib/excel";
 import { loadTenderListExport } from "@/lib/tender-list-export";
 import { renderTenderList } from "@/lib/pdf/tender-list";
 import { pdfResponse } from "@/lib/pdf/shared";
+import { audit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs"; // react-pdf needs full Node.js
@@ -47,6 +49,8 @@ export async function GET(request: NextRequest) {
       now,
       maxRows: MAX_ROWS,
     });
+    // Audit log (Step 8.3): who downloaded what
+    await audit("export_downloaded", { actorId: me.id, details: { what: "tender_list_pdf", view: list.view, rows: list.tenders.length } });
     return pdfResponse(bytes, `tenders-${list.view}-${companyToday(now)}.pdf`);
   } catch (error) {
     console.error("tender list PDF failed:", error);

@@ -24,6 +24,9 @@
 //  Admin → Settings). With ?dry=1 it only counts what's due. Its result
 //  is in the job's reply under "retention".
 //
+//  STEP 8.3: the job's archiving is recorded in the audit log, and audit
+//  entries older than 2 years are removed (lib/audit.ts).
+//
 //  Uses the secret-key admin client: the job runs for everyone, with no
 //  signed-in user, so Row Level Security can't apply here. Access is
 //  controlled by the check at the top instead.
@@ -36,6 +39,7 @@ import { createMailer, isMailerConfigured } from "@/lib/mailer";
 import { buildReminderEmail } from "@/lib/reminder-email";
 import { parseDays, planReminders, type PlanTask, type PlanTender, type Reminder } from "@/lib/reminders";
 import { formatDay, todayIso, utcIsoToZonedInput } from "@/lib/dates";
+import { audit, purgeOldAuditEvents } from "@/lib/audit";
 
 export const dynamic = "force-dynamic"; // never cache this route
 export const maxDuration = 60;          // seconds; plenty for a team of ~10
@@ -252,7 +256,7 @@ export async function GET(request: NextRequest) {
 async function runRetention(
   admin: ReturnType<typeof createAdminClient>,
   dryRun: boolean
-): Promise<{ archived: number; dueNow?: number } | { error: string }> {
+): Promise<{ archived: number; dueNow?: number; auditEntriesRemoved?: number } | { error: string }> {
   try {
     if (dryRun) {
       const { data, error } = await admin.rpc("tenders_due_for_archive");
@@ -261,7 +265,12 @@ async function runRetention(
     }
     const { data, error } = await admin.rpc("archive_due_tenders");
     if (error) throw error;
-    return { archived: Number(data ?? 0) };
+    const archived = Number(data ?? 0);
+    // Step 8.3: the audit log records the job's archiving (no person =
+    // "Daily job"), and the job removes audit entries older than 2 years
+    if (archived > 0) await audit("tenders_archived", { details: { count: archived } });
+    const auditEntriesRemoved = await purgeOldAuditEvents(admin);
+    return { archived, auditEntriesRemoved };
   } catch (e) {
     const message = (e as { message?: string }).message ?? "failed";
     console.error("retention failed:", message);

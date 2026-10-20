@@ -3,12 +3,14 @@
 //  Saves the password chosen on /set-password, then opens the app.
 //  The person is already signed in at this point (the confirm page
 //  created their session), so Supabase knows whose password to set.
+//  Step 8.3: recorded in the audit log ("Set a new password").
 // =====================================================================
 "use server";
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { audit } from "@/lib/audit";
 
 export type SetPasswordState = { error?: string };
 
@@ -38,7 +40,7 @@ export async function setPassword(
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  const { data, error } = await supabase.auth.updateUser({ password: parsed.data.password });
 
   if (error) {
     switch (error.code) {
@@ -55,5 +57,6 @@ export async function setPassword(
     }
   }
 
+  await audit("password_set", { actorId: data.user.id }); // Step 8.3
   redirect("/dashboard");
 }

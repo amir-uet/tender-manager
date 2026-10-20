@@ -8,11 +8,15 @@
 //
 //  Privacy: we ALWAYS say "if an account exists, we've sent a link", so
 //  nobody can use this form to find out who has an account.
+//
+//  Step 8.3: each request is recorded in the audit log (the account it
+//  was for, if one exists — the typed address itself is not stored).
 // =====================================================================
 "use server";
 
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { audit, profileIdByEmail } from "@/lib/audit";
 
 export type ResetState =
   | { status: "idle" }
@@ -42,6 +46,9 @@ export async function requestPasswordReset(
     console.error("resetPasswordForEmail failed:", error.code, error.message);
     return { status: "error", error: "The email couldn't be sent right now. Try again in a few minutes." };
   }
+
+  // Audit log (Step 8.3): which account, if any — never the typed email
+  await audit("password_reset_requested", { subjectUserId: await profileIdByEmail(email) });
 
   // Same answer whether or not the address has an account
   return { status: "sent", email };

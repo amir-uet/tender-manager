@@ -2,6 +2,8 @@
 //  app/(auth)/login/actions.ts
 //  Server Actions for signing in and out. These run ONLY on the server,
 //  so the password never touches any client-side JavaScript.
+//
+//  Step 8.3: sign-ins, failed sign-ins and sign-outs go to the audit log.
 // =====================================================================
 "use server";
 
@@ -9,6 +11,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/safe-next";
+import { audit, profileIdByEmail } from "@/lib/audit";
 
 // Shape of what the login form is allowed to send
 const LoginSchema = z.object({
@@ -36,14 +39,18 @@ export async function login(
 
   // 2. Ask Supabase to sign the user in (sets the session cookie)
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await supabase.auth.signInWithPassword({
     email: parsed.data.email,
     password: parsed.data.password,
   });
   if (error) {
+    // Audit log (Step 8.3): which account was tried, if it exists —
+    // never the typed email or password
+    await audit("sign_in_failed", { subjectUserId: await profileIdByEmail(parsed.data.email) });
     // Same message for wrong email / wrong password: don't reveal which
     return { error: "Incorrect email or password." };
   }
+  await audit("sign_in", { actorId: data.user.id });
 
   // 3. Send them on to the page they wanted (with its ?query). Only
   //    pages on THIS site, never another website — see lib/safe-next.ts
@@ -53,6 +60,8 @@ export async function login(
 
 export async function logout() {
   const supabase = await createClient();
+  const { data } = await supabase.auth.getUser(); // who, for the audit log
   await supabase.auth.signOut();
+  if (data.user) await audit("sign_out", { actorId: data.user.id });
   redirect("/login");
 }

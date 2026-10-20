@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Settings,
+  ShieldCheck,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -40,6 +41,9 @@ export const NAV_ITEMS: NavItem[] = [
   // Step 8.2: data retention. Not in the phone bar (it would be a 6th
   // icon there); on phones it's in the avatar menu instead.
   { label: "Settings",  href: "/admin/settings", icon: Settings, section: "admin", roles: ["admin"], phone: false },
+  // Step 8.3: who did what (sign-ins, user changes, exports, retention).
+  // On phones: Settings page → "Audit log".
+  { label: "Audit log", href: "/admin/audit", icon: ShieldCheck, section: "admin", roles: ["admin"], phone: false },
 ];
 
 // Only the links this role is allowed to see

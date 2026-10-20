@@ -12,6 +12,7 @@
 //
 //  Step 7.4: the loading moved to lib/tender-list-export.ts, shared
 //  with the PDF version of the list (same tenders, same order).
+//  Step 8.3: each download is recorded in the audit log.
 // =====================================================================
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -21,6 +22,7 @@ import { APP_TIMEZONE } from "@/lib/config";
 import { PRIORITY_LABELS } from "@/lib/tender-input";
 import { lostReasonLabel, STATUS_LABELS } from "@/lib/tenders";
 import { loadTenderListExport } from "@/lib/tender-list-export";
+import { audit } from "@/lib/audit";
 import { aboutSheet, buildWorkbook, companyNowText, companyToday, dateOnly, dateTime, header, money, text, xlsxResponse, type Cell } from "@/lib/excel";
 
 export const dynamic = "force-dynamic";
@@ -86,5 +88,7 @@ export async function GET(request: NextRequest) {
     ]),
   ]);
 
+  // Audit log (Step 8.3): who downloaded what
+  await audit("export_downloaded", { actorId: me.id, details: { what: "tender_list_excel", view, rows: tenders.length } });
   return xlsxResponse(bytes, `tenders-${view}-${companyToday(now)}.xlsx`);
 }

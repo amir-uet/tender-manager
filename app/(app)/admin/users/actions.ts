@@ -17,6 +17,10 @@
 //
 //  Each action returns { ok, message } or { ok: false, error } so the
 //  page can show a toast instead of crashing.
+//
+//  Audit log (Step 8.3): invitations are logged here; role changes,
+//  (de)activation and anonymisation are logged by the DATABASE itself
+//  (trigger in supabase/migrations/0005_audit_log.sql).
 // =====================================================================
 "use server";
 
@@ -26,6 +30,7 @@ import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient, hasAdminKey } from "@/lib/supabase/admin";
 import { ROLE_LABELS, ROLE_ORDER, type UserRole } from "@/lib/roles";
+import { audit } from "@/lib/audit";
 
 export type ActionResult =
   | { ok: true; message: string }
@@ -175,7 +180,7 @@ export async function inviteUser(input: {
   fullName: string;
   role: string;
 }): Promise<ActionResult> {
-  await requireRole(["admin"]);
+  const me = await requireRole(["admin"]);
 
   if (!hasAdminKey()) {
     return { ok: false, error: "Invitations need SUPABASE_SECRET_KEY. Add it to the environment variables first." };
@@ -195,6 +200,8 @@ export async function inviteUser(input: {
   if (inviteError) {
     return { ok: false, error: inviteErrorMessage(inviteError, email) };
   }
+  // The email went out: record it now, even if a later step fails (Step 8.3)
+  await audit("user_invited", { actorId: me.id, subjectUserId: invited.user.id, details: { role } });
 
   // 2. Set name + role on their profile. This uses the ADMIN'S OWN
   //    session, so RLS still checks that the caller really is an admin.
@@ -221,7 +228,7 @@ export async function inviteUser(input: {
 // Send the invitation email again (for people who haven't accepted)
 // ---------------------------------------------------------------------
 export async function resendInvite(userId: string): Promise<ActionResult> {
-  await requireRole(["admin"]);
+  const me = await requireRole(["admin"]);
 
   if (!hasAdminKey()) {
     return { ok: false, error: "Invitations need SUPABASE_SECRET_KEY. Add it to the environment variables first." };
@@ -251,6 +258,7 @@ export async function resendInvite(userId: string): Promise<ActionResult> {
     return { ok: false, error: inviteErrorMessage(error, profile.email) };
   }
 
+  await audit("invite_resent", { actorId: me.id, subjectUserId: userId }); // Step 8.3
   return { ok: true, message: `Invitation sent again to ${profile.email}.` };
 }
 

@@ -12,6 +12,7 @@
 //  Sheet 2 "About": who exported it, when, which list, the counts.
 //
 //  Reads with the signed-in person's permissions (RLS).
+//  Step 8.3: each download is recorded in the audit log.
 // =====================================================================
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -21,6 +22,7 @@ import { APP_TIMEZONE } from "@/lib/config";
 import { todayIso } from "@/lib/dates";
 import { PRIORITY_LABELS } from "@/lib/tender-input";
 import { DONE_DAYS, loadMyTasks, TASK_GROUPS, taskGroupKey, type MyTaskRow } from "@/lib/my-tasks";
+import { audit } from "@/lib/audit";
 import {
   aboutSheet, buildWorkbook, companyNowText, companyToday, dateOnly, dateTime, header, longText, text, xlsxResponse, type Cell,
 } from "@/lib/excel";
@@ -89,5 +91,7 @@ export async function GET(request: NextRequest) {
     ]),
   ]);
 
+  // Audit log (Step 8.3): who downloaded what
+  await audit("export_downloaded", { actorId: me.id, details: { what: "task_list_excel", scope, rows: open.length + done.length } });
   return xlsxResponse(bytes, `tasks-${scope === "all" ? "everyone" : "mine"}-${companyToday(now)}.xlsx`);
 }
