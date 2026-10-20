@@ -18,6 +18,12 @@
 //    4. Adds the new ones to each person's notification bell
 //    5. Emails each person ONE digest (unless they turned emails off)
 //
+//  STEP 8.2: before the reminders, the RETENTION RULE runs: closed
+//  tenders older than the set number of years are archived (rule and
+//  permissions in supabase/migrations/0004_retention.sql; years on
+//  Admin → Settings). With ?dry=1 it only counts what's due. Its result
+//  is in the job's reply under "retention".
+//
 //  Uses the secret-key admin client: the job runs for everyone, with no
 //  signed-in user, so Row Level Security can't apply here. Access is
 //  controlled by the check at the top instead.
@@ -58,6 +64,13 @@ export async function GET(request: NextRequest) {
   const today = todayIso();
 
   // ---------------------------------------------------------------
+  // 0b. Housekeeping: the retention rule (Step 8.2). Runs first and on
+  //     its own, so a reminder problem can never stop it (or the other
+  //     way round).
+  // ---------------------------------------------------------------
+  const retention = await runRetention(admin, dryRun);
+
+  // ---------------------------------------------------------------
   // 1. Load settings, tenders, tasks
   // ---------------------------------------------------------------
   const { data: settings } = await admin
@@ -93,7 +106,7 @@ export async function GET(request: NextRequest) {
   ]);
   if (tenderError || taskError) {
     console.error("reminders: load failed", tenderError ?? taskError);
-    return NextResponse.json({ ok: false, error: "Could not load data" }, { status: 500 });
+    return NextResponse.json({ ok: false, error: "Could not load data", retention }, { status: 500 });
   }
 
   const tenderIds = (tenderRows ?? []).map((t) => t.id as string);
@@ -138,7 +151,7 @@ export async function GET(request: NextRequest) {
 
   if (dryRun) {
     return NextResponse.json({
-      ok: true, dryRun: true, today, deadlineDays, taskDays,
+      ok: true, dryRun: true, today, deadlineDays, taskDays, retention,
       note: "Preview only. Already-sent reminders are not filtered out here.",
       reminders: planned.map((r) => ({ to: personById.get(r.userId)?.email, title: r.title, about: r.body, rule: r.rule })),
     });
@@ -159,7 +172,7 @@ export async function GET(request: NextRequest) {
       .select("user_id, entity_type, entity_id, rule");
     if (claimError) {
       console.error("reminders: claim failed", claimError);
-      return NextResponse.json({ ok: false, error: "Could not record reminders" }, { status: 500 });
+      return NextResponse.json({ ok: false, error: "Could not record reminders", retention }, { status: 500 });
     }
     const keys = new Set((claimed ?? []).map((c) => `${c.user_id}|${c.entity_type}|${c.entity_id}|${c.rule}`));
     fresh = planned.filter((r) => keys.has(`${r.userId}|${r.entityType}|${r.entityId}|${r.rule}`));
@@ -226,5 +239,32 @@ export async function GET(request: NextRequest) {
     emailsSent,
     emailsSkippedOptedOut: optedOut,
     emailErrors,
+    retention,
   });
+}
+
+// ---------------------------------------------------------------------
+// The retention rule (Step 8.2). The database does the work, with the
+// same rule as Admin → Settings: archive_due_tenders() archives and
+// returns how many; tenders_due_for_archive() only lists them (dry run).
+// Never throws: a problem is reported in the reply and the server log.
+// ---------------------------------------------------------------------
+async function runRetention(
+  admin: ReturnType<typeof createAdminClient>,
+  dryRun: boolean
+): Promise<{ archived: number; dueNow?: number } | { error: string }> {
+  try {
+    if (dryRun) {
+      const { data, error } = await admin.rpc("tenders_due_for_archive");
+      if (error) throw error;
+      return { archived: 0, dueNow: (data ?? []).length };
+    }
+    const { data, error } = await admin.rpc("archive_due_tenders");
+    if (error) throw error;
+    return { archived: Number(data ?? 0) };
+  } catch (e) {
+    const message = (e as { message?: string }).message ?? "failed";
+    console.error("retention failed:", message);
+    return { error: message };
+  }
 }

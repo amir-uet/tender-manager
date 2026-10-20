@@ -3,6 +3,9 @@
 --  GDPR helpers, improved. Run ONCE in Supabase → SQL Editor → Run.
 --  Safe to run again (it only replaces the two functions).
 --
+--  Step 8.2 update: both permission checks are now NULL-safe — re-run
+--  this file after installing Step 8.2 (see 0003_null_safe_checks.sql).
+--
 --  1. export_user_data(user)  — right of access / portability
 --     Now includes EVERYTHING the app holds about a person: profile,
 --     team memberships, tenders owned/created, status changes made,
@@ -42,8 +45,10 @@ as $$
 declare
   v jsonb;
 begin
-  -- Admins can export anyone; a person can export themselves
-  if not (public.is_admin() or p_user_id = auth.uid()) then
+  -- Admins can export anyone; a person can export themselves.
+  -- coalesce(..., false): when nobody is signed in the test is "unknown",
+  -- which must mean NO (security fix, Step 8.2 — see 0003).
+  if not coalesce(public.is_admin() or p_user_id = auth.uid(), false) then
     raise exception 'Not allowed' using errcode = '42501';
   end if;
 
@@ -162,7 +167,8 @@ declare
   v_mention  text;
   c_former   constant text := '@Former user';
 begin
-  if not public.is_admin() then
+  -- coalesce(..., false): "nobody signed in" must mean NO (Step 8.2)
+  if not coalesce(public.is_admin(), false) then
     raise exception 'Admins only' using errcode = '42501';
   end if;
   if p_user_id = auth.uid() then

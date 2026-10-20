@@ -15,6 +15,9 @@
 //  Status changes are shown from the status history (it has the note);
 //  the matching "status" fields in activity_log are left out so nothing
 //  appears twice.
+//
+//  Step 8.2: a tender archived by the daily retention rule (no person
+//  in the log) reads "Retention rule archived the tender".
 // =====================================================================
 
 import { CATEGORY_LABELS, type DocumentCategory } from "@/lib/documents";
@@ -27,6 +30,10 @@ import { PRIORITY_LABELS } from "@/lib/tender-input";
 // Input: rows as they come from Supabase
 // ---------------------------------------------------------------------
 type PersonRef = { full_name: string; email: string } | null;
+
+// Shown as the "who" when the daily retention rule archived a tender
+// (the database logs no person for it) — Step 8.2
+const RETENTION_RULE: PersonRef = { full_name: "Retention rule", email: "" };
 type Change = { from: unknown; to: unknown };
 
 export type ActivityRow = {
@@ -222,7 +229,9 @@ export function buildFeed(activity: ActivityRow[], statusRows: StatusRow[], look
         }
         if (row.action === "update") {
           if ("archived_at" in ch) {
-            items.push({ ...base(row, "tender"), key: `a${row.id}-arch`, verb: ch.archived_at.to ? "archived the tender" : "restored the tender" });
+            // No person + archived = the daily retention rule did it (Step 8.2)
+            const actor = row.actor ?? (ch.archived_at.to ? RETENTION_RULE : null);
+            items.push({ ...base(row, "tender"), actor, key: `a${row.id}-arch`, verb: ch.archived_at.to ? "archived the tender" : "restored the tender" });
           }
           const rules = tenderFields(lookups, row.tender_id);
           const visible = Object.fromEntries(Object.entries(ch).filter(([f]) => !TENDER_SKIP.has(f) && rules[f]));

@@ -9,12 +9,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "cn";
-import { isActivePath, navForRole } from "@/lib/nav";
+import { isActivePath, phoneNavForRole } from "@/lib/nav";
 import type { UserRole } from "@/lib/roles";
 
 export function MobileNav({ role }: { role: UserRole }) {
   const pathname = usePathname();
-  const items = navForRole(role);
+  // Step 8.2: pages marked phone: false (Settings) aren't in the bar
+  const items = phoneNavForRole(role);
 
   return (
     <nav
@@ -24,7 +25,7 @@ export function MobileNav({ role }: { role: UserRole }) {
     >
       <ul
         className="grid"
-        // One equal column per visible link (3 for most users, 4 for admins)
+        // One equal column per visible link (3 for most people, 5 for admins)
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
       >
         {items.map((item) => {

@@ -9,12 +9,13 @@
 //
 //  STEP 6 CHANGE: added "Profile" (navigates with the router, which is
 //  the reliable way to go to a page from a Base UI menu item).
+//  STEP 8.2 CHANGE: "Settings" for admins (Admin → Settings).
 // =====================================================================
 "use client";
 
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, LogOut, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, Settings, UserRound } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -71,6 +72,13 @@ export function UserMenu({ fullName, email, role }: Props) {
           <UserRound className="size-4" aria-hidden />
           Profile
         </DropdownMenuItem>
+        {/* Step 8.2: admins reach Settings here too (it isn't in the phone bar) */}
+        {role === "admin" && (
+          <DropdownMenuItem onClick={() => router.push("/admin/settings")}>
+            <Settings className="size-4" aria-hidden />
+            Settings
+          </DropdownMenuItem>
+        )}
 
         <DropdownMenuItem
           disabled={isPending}
