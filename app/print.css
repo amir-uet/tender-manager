@@ -1,0 +1,40 @@
+/* =====================================================================
+   app/print.css                                                Step 7.6
+   How every page of the app looks when printed or saved as PDF
+   (Ctrl+P / ⌘P, or the Dashboard's "Print" button):
+
+     • A4 landscape, 10 mm margins. Landscape is wide enough for the
+       desktop layout, so the dashboard prints exactly as on screen.
+     • White background; the colours of charts, badges and urgency
+       labels are kept (browsers drop them by default to save ink).
+     • Cards, charts and lists are never cut in half between pages.
+
+   The sidebar, top bar and phone bar are hidden in
+   app/(app)/layout.tsx with Tailwind's "print:hidden" class.
+   Imported once, by app/(app)/layout.tsx.
+   ===================================================================== */
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  /* Keep background colours (bars in charts, status badges, red/amber
+     deadline labels) — they carry meaning */
+  html {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /* A card or chart moves to the next page whole rather than being split
+     (a card taller than a page still breaks, as it must) */
+  main section {
+    break-inside: avoid;
+  }
+}

@@ -31,8 +31,8 @@ export function ChartCard({ title, description, legend, footnote, chart, table, 
           <h2 id={id} className="text-base font-semibold">{title}</h2>
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </div>
-        {/* Chart / Table switch */}
-        <div role="group" aria-label={`${title}: show as`} className="flex shrink-0 rounded-md border p-0.5 text-xs">
+        {/* Chart / Table switch (screen only — on paper it's just noise, Step 7.6) */}
+        <div role="group" aria-label={`${title}: show as`} className="flex shrink-0 rounded-md border p-0.5 text-xs print:hidden">
           {(["chart", "table"] as const).map((v) => (
             <button
               key={v}

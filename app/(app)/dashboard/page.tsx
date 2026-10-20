@@ -10,6 +10,10 @@
 //
 //  The numbers are explained in lib/dashboard.ts. Every tile links to
 //  the matching tender list. Every chart has a Table view.
+//
+//  Step 7.6: "Print" button → the browser's print window (paper or
+//  "Save as PDF"). On paper: no sidebar or filters, a "Dashboard
+//  snapshot" line saying what's shown, A4 landscape (app/print.css).
 // =====================================================================
 
 import type { Metadata } from "next";
@@ -39,6 +43,9 @@ import {
   valueByClient,
 } from "@/lib/dashboard";
 import { dayKey } from "@/lib/activity";
+import { APP_TIMEZONE } from "@/lib/config";
+import { formatDateTime } from "@/lib/dates";
+import { PrintButton } from "@/components/dashboard/print-button";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -78,16 +85,34 @@ export default async function DashboardPage({ searchParams }: Props) {
   const firstName = me.full_name.split(" ")[0] || "there";
   const canSeeAllActivity = me.role === "admin" || me.role === "manager";
 
+  // Step 7.6: on paper the filter dropdowns are hidden, so this line
+  // says what the snapshot shows (same labels as the dropdowns)
+  const ownerLabel =
+    owner === "all" ? "Everyone" : owner === "me" ? "Only me" : (data.owners.find((o) => o.id === owner)?.name ?? "Everyone");
+  const printedLine = `Dashboard snapshot  ·  ${periodLabel}  ·  Owner: ${ownerLabel}  ·  Printed ${formatDateTime(now)} (${APP_TIMEZONE}) by ${me.full_name || me.email}`;
+
   return (
     <>
+      {/* Only on paper (print / Save as PDF) */}
+      <p className="mb-3 hidden text-xs text-muted-foreground print:block">{printedLine}</p>
+
       <PageHeader
         title={`Welcome, ${firstName}`}
         description="How the bids are going, at a glance."
-        actions={<DashboardFilters period={period} owner={owner} owners={data.owners} meId={me.id} />}
+        actions={
+          // Filters and the Print button are for the screen only
+          <div className="flex flex-wrap gap-2 print:hidden">
+            <DashboardFilters period={period} owner={owner} owners={data.owners} meId={me.id} />
+            <PrintButton />
+          </div>
+        }
       />
 
-      {/* ---------- Numbers ---------- */}
-      <section aria-label="Key numbers" className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      {/* ---------- Numbers ----------
+          print:… classes (Step 7.6): on paper the desktop arrangement is
+          used whatever the paper width (browsers print at different
+          widths, so the usual lg:/xl: breakpoints aren't reliable). */}
+      <section aria-label="Key numbers" className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6 print:grid-cols-6">
         <StatTile
           label="Open"
           value={String(k.open)}
@@ -122,9 +147,9 @@ export default async function DashboardPage({ searchParams }: Props) {
       </section>
 
       {/* ---------- Charts (Step 6.2) ---------- */}
-      <div className="mb-6 grid gap-6 lg:grid-cols-3">
+      <div className="mb-6 grid gap-6 lg:grid-cols-3 print:grid-cols-3">
         <OutcomeCard
-          className="lg:col-span-2"
+          className="min-w-0 lg:col-span-2 print:col-span-2"
           months={months}
           currency={cur}
           periodLabel={periodLabel}
@@ -134,8 +159,10 @@ export default async function DashboardPage({ searchParams }: Props) {
       </div>
 
       {/* ---------- Lists ---------- */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+      {/* min-w-0: a long tender title must not stretch a column wider
+          than a phone screen (grid columns grow to fit otherwise) */}
+      <div className="grid gap-6 lg:grid-cols-3 print:grid-cols-3">
+        <div className="min-w-0 space-y-6 lg:col-span-2 print:col-span-2">
           <Panel
             title="Upcoming deadlines"
             description="Open tenders due in the next 14 days, and any that are overdue"
@@ -160,7 +187,7 @@ export default async function DashboardPage({ searchParams }: Props) {
           </Panel>
         </div>
 
-        <div className="space-y-6 self-start">
+        <div className="min-w-0 space-y-6 self-start">
           <Panel
             title="My open tasks"
             description={data.myTaskCount === 0 ? "All done" : `${data.myTaskCount} open ${data.myTaskCount === 1 ? "task" : "tasks"}`}
@@ -200,7 +227,8 @@ function Panel({
         {description && <p className="text-xs text-muted-foreground">{description}</p>}
       </div>
       {children}
-      {footer && <div className="border-t px-5 py-2.5">{footer}</div>}
+      {/* Links like "All open tenders →" mean nothing on paper */}
+      {footer && <div className="border-t px-5 py-2.5 print:hidden">{footer}</div>}
     </section>
   );
 }
