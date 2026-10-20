@@ -12,15 +12,16 @@
 //  tender, decided by the database function can_edit_tender() — the
 //  same rule RLS uses.
 //
-//  Step 7.2: "Export" (everyone) downloads the tender pack as Excel —
-//  see app/api/export/tenders/[id]/route.ts.
+//  "Export" (everyone) is a menu (components/tenders/export-menu.tsx):
+//    PDF summary     app/api/export/tenders/[id]/pdf/route.ts   Step 7.3
+//    Excel workbook  app/api/export/tenders/[id]/route.ts       Step 7.2
 // =====================================================================
 
 import type { Metadata } from "next";
 import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, Download, Pencil } from "lucide-react";
+import { ChevronLeft, Pencil } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { buttonVariants } from "@/components/ui/button";
@@ -28,6 +29,7 @@ import { StatusBadge } from "@/components/tenders/status-badge";
 import { Deadline } from "@/components/tenders/deadline";
 import { isTenderTab, TenderTabs, type TenderTab } from "@/components/tenders/tender-tabs";
 import { ChangeStatusDialog } from "@/components/tenders/change-status-dialog";
+import { ExportMenu } from "@/components/tenders/export-menu";
 import { TenderTeam } from "@/components/tenders/tender-team";
 import { TaskList, type TaskItem } from "@/components/tasks/task-list";
 import { DocumentList, type DocumentItem } from "@/components/documents/document-list";
@@ -243,19 +245,10 @@ export default async function TenderDetailPage({ params, searchParams }: Props) 
               </Link>
             </>
           )}
-          {/* Step 7.2: Excel pack of this tender — for everyone, viewers
-              included (it only contains what they can already see).
-              A plain link: the browser saves the file the server sends. */}
-          <a
-            href={`/api/export/tenders/${tender.id}`}
-            download
-            aria-label="Export this tender to Excel"
-            title="Export this tender to Excel"
-            className={buttonVariants({ variant: "outline" })}
-          >
-            <Download className="size-4" aria-hidden />
-            Export
-          </a>
+          {/* Export menu: PDF summary (Step 7.3) or Excel pack (Step 7.2).
+              For everyone, viewers included — the files only contain
+              what they can already see. */}
+          <ExportMenu tenderId={tender.id} />
         </div>
       </div>
 
