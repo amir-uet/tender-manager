@@ -15,6 +15,8 @@
 //
 //  The tab counts use the same search and filters, so they always
 //  match what you'd see on each tab. Archived tenders are never listed.
+//
+//  Step 6.5: your saved filters are loaded too (only your own — RLS).
 // =====================================================================
 
 import type { Metadata } from "next";
@@ -40,6 +42,7 @@ import {
   parseFilters,
   tendersUrl,
 } from "@/lib/tender-filters";
+import { savedHref } from "@/lib/saved-filters";
 
 export const metadata: Metadata = { title: "Tenders" };
 
@@ -85,7 +88,7 @@ export default async function TendersPage({ searchParams }: Props) {
   if (sort === "reference") listQuery = listQuery.order("reference_no", { ascending: false });
 
   // All requests at the same time (the last two fill the Filters panel)
-  const [{ data: rows, error }, { data: statusRows }, { data: people }, { data: tenderFacts }] = await Promise.all([
+  const [{ data: rows, error }, { data: statusRows }, { data: people }, { data: tenderFacts }, { data: savedRows }] = await Promise.all([
     listQuery.limit(500),
     countQuery,
     supabase
@@ -97,6 +100,8 @@ export default async function TendersPage({ searchParams }: Props) {
       .order("full_name"),
     // Clients and categories in use, for the dropdowns
     supabase.from("tenders").select("client_name, category").is("archived_at", null),
+    // My saved filters, oldest first (Step 6.5)
+    supabase.from("saved_filters").select("id, name, filters").order("created_at"),
   ]);
 
   const tenders = (rows ?? []) as unknown as TenderListItem[];
@@ -116,6 +121,11 @@ export default async function TendersPage({ searchParams }: Props) {
   const clients = sortedUnique((tenderFacts ?? []).map((t) => t.client_name as string));
   const categories = sortedUnique((tenderFacts ?? []).map((t) => t.category as string | null));
   const owners = (people ?? []).map((p) => ({ id: p.id as string, name: (p.full_name as string) || (p.email as string) }));
+  const saved = (savedRows ?? []).map((s) => ({
+    id: s.id as string,
+    name: s.name as string,
+    href: savedHref((s.filters ?? {}) as Record<string, unknown>),
+  }));
 
   const nothingAtAll = !filtering && counts.all === 0;
   const clearHref = tendersUrl(view, "", EMPTY_FILTERS);
@@ -153,6 +163,7 @@ export default async function TendersPage({ searchParams }: Props) {
             clients={clients}
             categories={categories}
             meId={me.id}
+            saved={saved}
           />
 
           {error ? (

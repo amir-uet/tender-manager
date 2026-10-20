@@ -3,6 +3,7 @@
 //  Above the tender list:
 //    Tabs (Open / Submitted / Won / Lost / All, with counts)
 //    Search box                                   [Filters]  (Step 6.3)
+//    Saved filters, one click each; save the current ones  (Step 6.5)
 //    Filter chips, one per active filter, × removes it   (Step 6.3)
 //
 //  Everything lives in the URL (/tenders?view=won&q=nordic&due=7d), so
@@ -14,8 +15,10 @@ import Link from "next/link";
 import { Search, X } from "lucide-react";
 import { cn } from "cn";
 import { TenderFilterPanel } from "@/components/tenders/tender-filter-panel";
+import { SavedFilters } from "@/components/tenders/saved-filters";
 import { TENDER_VIEWS, type TenderView } from "@/lib/tenders";
 import { EMPTY_FILTERS, filterChips, filterParams, tendersUrl, type TenderFilters } from "@/lib/tender-filters";
+import { normaliseSaved } from "@/lib/saved-filters";
 
 type Props = {
   view: TenderView;
@@ -26,11 +29,22 @@ type Props = {
   clients: string[];
   categories: string[];
   meId: string;
+  saved: { id: string; name: string; href: string }[]; // Step 6.5
 };
 
-export function TenderToolbar({ view, q, counts, filters, owners, clients, categories, meId }: Props) {
+export function TenderToolbar({ view, q, counts, filters, owners, clients, categories, meId, saved }: Props) {
   const ownerName = (id: string) => owners.find((o) => o.id === id)?.name ?? "someone";
   const chips = filterChips(view, q, filters, ownerName);
+
+  // What "Save these filters" would store, and a readable summary of it
+  const currentParams = normaliseSaved({ view, q, ...Object.fromEntries(filterParams(filters)) });
+  const summary = [
+    `${TENDER_VIEWS.find((v) => v.key === view)?.label ?? "Open"} tenders`,
+    q && `Search: “${q}”`,
+    ...chips.map((c) => c.label),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className="mb-4 space-y-3">
@@ -90,6 +104,9 @@ export function TenderToolbar({ view, q, counts, filters, owners, clients, categ
           meId={meId}
         />
       </div>
+
+      {/* Saved filters (hidden when there are none and nothing to save) */}
+      <SavedFilters saved={saved} currentHref={tendersUrl(view, q, filters)} currentParams={currentParams} summary={summary} />
 
       {/* Active filters as removable chips */}
       {chips.length > 0 && (
