@@ -6,15 +6,20 @@
 //      - name this file  middleware.ts
 //      - rename the exported function to  middleware
 //
-//  It simply hands every request to updateSession() in
-//  lib/supabase/middleware.ts.
+//  For every request it:
+//    1. hands it to updateSession() in lib/supabase/middleware.ts
+//       (keeps the sign-in fresh, protects pages)
+//    2. adds the security headers from lib/security-headers.ts
+//       (Step 8.4) — to normal responses AND redirects
 // =====================================================================
 
 import { type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import { applySecurityHeaders } from "@/lib/security-headers";
 
 export async function proxy(request: NextRequest) {
-  return await updateSession(request);
+  const response = await updateSession(request);
+  return applySecurityHeaders(request, response);
 }
 
 export const config = {

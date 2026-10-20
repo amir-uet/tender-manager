@@ -10,6 +10,7 @@
 //  your own role or active status.
 //
 //  Step 8.3: a password change is recorded in the audit log.
+//  Step 8.4: changing the password signs out all OTHER devices.
 // =====================================================================
 "use server";
 
@@ -124,6 +125,11 @@ export async function changePassword(input: {
     return { ok: false, error: "The password wasn't changed. Try again." };
   }
 
+  // Step 8.4: sign out every OTHER device on this account (this one
+  // stays signed in) — if someone else knew the old password, they're out
+  const { error: othersError } = await supabase.auth.signOut({ scope: "others" });
+  if (othersError) console.error("sign out other devices failed:", othersError.message);
+
   await audit("password_changed", { actorId: me.id }); // Step 8.3
-  return { ok: true, message: "Password changed." };
+  return { ok: true, message: "Password changed. Any other devices signed in to your account were signed out." };
 }

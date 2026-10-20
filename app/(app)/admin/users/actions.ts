@@ -12,7 +12,8 @@
 //    2. Self-check              → an admin can't demote or lock out
 //                                 themselves
 //    3. Database RLS            → Postgres refuses non-admin changes
-//  The secret-key admin client is used ONLY for the invite email,
+//  The secret-key admin client is used ONLY for Supabase Auth (invite
+//  email, blocking/unblocking a login, anonymising a login), always
 //  after step 1 has confirmed the caller is an admin.
 //
 //  Each action returns { ok, message } or { ok: false, error } so the
@@ -121,6 +122,16 @@ export async function updateUserRole(
 // Deactivate (active = false) or reactivate (active = true) someone.
 // Deactivated users keep all their history; they just can't sign in.
 // The app layout signs them out on their next click.
+//
+// Step 8.4 — two locks, so a deactivated person gets nothing at all:
+//   1. The profile (is_active = false): every database rule refuses
+//      them from that moment (0006_active_accounts_only.sql).
+//   2. Their login in Supabase Auth is blocked too, so they can't even
+//      sign in or renew a session (setLoginBlocked below).
+// Order matters:
+//   deactivate → profile first (the lock that counts), then the login
+//   reactivate → login first; if that fails nothing is changed, so the
+//                person is never "active" but unable to sign in
 // ---------------------------------------------------------------------
 export async function setUserActive(
   userId: string,
@@ -137,6 +148,23 @@ export async function setUserActive(
   }
 
   const supabase = await createClient();
+
+  if (parsed.data.active) {
+    // An anonymised account stays closed for good (Step 8.1)
+    const { data: person } = await supabase
+      .from("profiles")
+      .select("anonymised_at")
+      .eq("id", parsed.data.userId)
+      .maybeSingle();
+    if (person?.anonymised_at) {
+      return { ok: false, error: "An anonymised account can't be reactivated. Invite the person again instead." };
+    }
+    // Unblock the login first (see "Order matters" above)
+    if (!(await setLoginBlocked(parsed.data.userId, false))) {
+      return { ok: false, error: "Their login couldn't be unblocked in Supabase, so nothing was changed. Try again." };
+    }
+  }
+
   const { data, error } = await supabase
     .from("profiles")
     .update({ is_active: parsed.data.active })
@@ -152,6 +180,12 @@ export async function setUserActive(
     return { ok: false, error: "That user no longer exists." };
   }
 
+  // Deactivated → now block the login as well. If that fails the
+  // database rules still refuse them everything, so it isn't an error.
+  if (!parsed.data.active) {
+    await setLoginBlocked(parsed.data.userId, true);
+  }
+
   revalidatePath("/admin/users");
 
   const name = data.full_name || data.email;
@@ -161,6 +195,22 @@ export async function setUserActive(
       ? `${name} can sign in again.`
       : `${name} is deactivated and will be signed out.`,
   };
+}
+
+// Block (blocked = true) or unblock a login in Supabase Auth. Uses the
+// secret key, so it is only ever called after requireRole(["admin"]).
+// Returns true when done. Without SUPABASE_SECRET_KEY it skips the
+// login quietly (true): the database rules are the lock that counts.
+async function setLoginBlocked(userId: string, blocked: boolean): Promise<boolean> {
+  if (!hasAdminKey()) return true;
+  const { error } = await createAdminClient().auth.admin.updateUserById(userId, {
+    ban_duration: blocked ? "876000h" : "none", // ~100 years, or lift it
+  });
+  if (error) {
+    console.error(`${blocked ? "block" : "unblock"} login failed:`, error.code, error.message);
+    return false;
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------------

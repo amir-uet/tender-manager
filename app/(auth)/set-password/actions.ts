@@ -4,6 +4,7 @@
 //  The person is already signed in at this point (the confirm page
 //  created their session), so Supabase knows whose password to set.
 //  Step 8.3: recorded in the audit log ("Set a new password").
+//  Step 8.4: signs out all OTHER devices on the account.
 // =====================================================================
 "use server";
 
@@ -56,6 +57,11 @@ export async function setPassword(
         return { error: "The password wasn't saved. Try again." };
     }
   }
+
+  // Step 8.4: after a reset, sign out every OTHER device on this
+  // account — whoever might have been using it is locked out now
+  const { error: othersError } = await supabase.auth.signOut({ scope: "others" });
+  if (othersError) console.error("sign out other devices failed:", othersError.message);
 
   await audit("password_set", { actorId: data.user.id }); // Step 8.3
   redirect("/dashboard");
