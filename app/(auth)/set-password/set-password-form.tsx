@@ -2,12 +2,14 @@
 //  app/(auth)/set-password/set-password-form.tsx
 //  New password + confirm. autoComplete="new-password" lets the browser
 //  or password manager suggest and save a strong password.
+//  Both boxes have an eye button to show / hide the password
+//  (components/ui/password-input.tsx).
 // =====================================================================
 "use client";
 
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { setPassword, type SetPasswordState } from "./actions";
 
@@ -18,10 +20,9 @@ export function SetPasswordForm() {
     <form action={action} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="password">New password</Label>
-        <Input
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           autoComplete="new-password"
           minLength={8}
           required
@@ -31,10 +32,9 @@ export function SetPasswordForm() {
 
       <div className="space-y-2">
         <Label htmlFor="confirm">Repeat password</Label>
-        <Input
+        <PasswordInput
           id="confirm"
           name="confirm"
-          type="password"
           autoComplete="new-password"
           minLength={8}
           required

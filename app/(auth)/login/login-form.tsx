@@ -3,6 +3,8 @@
 //  The interactive part of the login page. It is a Client Component so
 //  it can show a "Signing in..." state and the error message returned
 //  by the server action.
+//
+//  Eye button to show / hide the password: components/ui/password-input.tsx
 // =====================================================================
 "use client";
 
@@ -11,6 +13,7 @@ import { login, type LoginState } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/ui/password-input";
 
 type Props = {
   next?: string; // where to go after login (comes from the URL ?next=...)
@@ -45,10 +48,9 @@ export function LoginForm({ next }: Props) {
 
       <div className="space-y-2">
         <Label htmlFor="password">Password</Label>
-        <Input
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           autoComplete="current-password"
           required
         />

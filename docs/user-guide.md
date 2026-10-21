@@ -29,6 +29,7 @@ This guide shows the everyday things in a few minutes. Admins also have the [Adm
     1. Open the invitation email and click **Accept invitation**.
     2. Click the button on the page that opens.
     3. Choose a password of at least 8 characters.
+- **See what you typed:** click the **eye** in the password box. Click it again to hide the password.
 - **Forgot your password?** Click it on the sign-in page and enter your work email. You'll get a link to choose a new one.
 - **Sign out:** click your initials (top right) → **Sign out**.
 

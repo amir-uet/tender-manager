@@ -2,13 +2,15 @@
 //  app/(app)/profile/password-form.tsx
 //  "Change password" card: current password + new password twice.
 //  Clears itself after a successful change.
+//  Each box has an eye button to show / hide the password; clearing the
+//  form hides them again (components/ui/password-input.tsx).
 // =====================================================================
 "use client";
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { changePassword } from "./actions";
 
@@ -41,18 +43,18 @@ export function PasswordForm() {
     <form onSubmit={handleSubmit} className="max-w-sm space-y-4">
       <div className="space-y-2">
         <Label htmlFor="current">Current password</Label>
-        <Input id="current" name="current" type="password" autoComplete="current-password" required />
+        <PasswordInput id="current" name="current" autoComplete="current-password" required />
       </div>
 
       <div className="space-y-2">
         <Label htmlFor="password">New password</Label>
-        <Input id="password" name="password" type="password" autoComplete="new-password" minLength={8} required />
+        <PasswordInput id="password" name="password" autoComplete="new-password" minLength={8} required />
         <p className="text-xs text-muted-foreground">At least 8 characters.</p>
       </div>
 
       <div className="space-y-2">
         <Label htmlFor="confirm">Repeat new password</Label>
-        <Input id="confirm" name="confirm" type="password" autoComplete="new-password" minLength={8} required />
+        <PasswordInput id="confirm" name="confirm" autoComplete="new-password" minLength={8} required />
       </div>
 
       {error && (
